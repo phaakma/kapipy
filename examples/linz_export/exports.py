@@ -47,25 +47,6 @@ def configure_logging(audit_folder):
     logger = logging.getLogger(__name__)
     return logger
 
-def convert_title_to_fc(text):
-    # Replace any non-alphanumeric characters with underscore
-    # This seems to be the Koordinates method for setting the feature class names
-    return re.sub(r'[^0-9A-Za-z]', '_', text)
-
-
-def convert_title_to_fgb(text):
-    # Remove parentheses and commas completely
-    cleaned = re.sub(r"[(),]", "", text)
-    
-    # Convert scale "1:50k" to "150k" by removing colon
-    cleaned = re.sub(r"(\d):(\d+k)", r"\1\2", cleaned)
-    
-    # Replace any remaining non-alphanumeric characters (including spaces) with dash
-    cleaned = re.sub(r"[^0-9a-zA-Z]+", "-", cleaned)
-    
-    # Remove leading/trailing dashes and lowercase
-    return f"{cleaned.strip('-').lower()}.gdb"
-
 
 def buildErrorMessage(e):
     errorMessage = ""
@@ -176,8 +157,8 @@ def process_exports(layers: dict, gisk, folder: str, crop_sdf):
 
         itm = gisk.content.get(layer.get("id"))
         logger.info(f"Processing layer: {itm.id=}, {itm.title=}")
-        layer["source_fc"] = convert_title_to_fc(itm.title)
-        layer["temp_fgb"] = convert_title_to_fgb(itm.title)
+        layer["source_fc"] = itm.feature_class_name
+        layer["temp_fgb"] = itm.fgb_name
         out_sr = layer.get("out_sr", 2193)
         logger.info(f"Temp gdb: {layer.get('temp_fgb')}")
         logger.info(f"Feature class: {layer.get('source_fc')}")

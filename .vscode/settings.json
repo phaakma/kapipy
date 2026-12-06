@@ -14,5 +14,6 @@
         "levelname",
         "mkdocs",
         "viewparams"
-    ]
+    ],
+    "python.defaultInterpreterPath": "C:\\Users\\PaulHaakma\\AppData\\Local\\ESRI\\conda\\envs\\arcgispro-py3-clone"
 }
