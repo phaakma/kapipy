@@ -195,3 +195,5 @@ cython_debug/
 
 #PDF documentation output
 /pdf
+# Wayfinder planning map (local only)
+.wayfinder/
