@@ -11,11 +11,23 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 
 - This changelog, also published as the Changelog page of the documentation.
 - A pull request template with a changelog checklist item.
+- Optional extras: `pip install kapipy[geopandas]` installs `geopandas>=1.0`, and `pip install kapipy[arcgis]` installs `arcgis>=2.4` with `pandas<3.1` (finding 36). ArcGIS Pro users should install plain `kapipy` into a cloned Pro environment, not the `arcgis` extra, so that pip does not replace the conda-managed arcgis and pandas.
 
 ### Changed
 
 - (internal) Tests that call the live Koordinates API are marked `live` and no longer run on every `pytest` run (finding 37). Run them with `pytest --run-live`, which fails if `LINZ_API_KEY` is not set. The `live` and `arcpy` markers are registered and `--strict-markers` is on.
 - (internal) The test suite loads `.env` with `override=True`, so a stale `LINZ_API_KEY` in the shell no longer wins over the key in `.env` (finding 46).
 - (internal) `respx` is added as a development dependency for faking HTTP in tests.
+- (internal) `has_arcgis` is no longer imported into `kapipy.conversion`, `kapipy.wfs_response`, `kapipy.crop_layers_manager` or `kapipy.helpers`. Read it from `kapipy.gis`.
+
+### Removed
+
+- `pyshp` is no longer a dependency, because kapipy does not use it (finding 48). Code that relied on kapipy to install `pyshp` must now install it directly.
+
+### Fixed
+
+- `python-dateutil` is now a declared dependency. kapipy imported it but relied on another package to install it (finding 35).
+- When arcgis is installed but cannot be imported (arcgis 2.4.x with pandas 3.1 or later), `.sdf` and the other arcgis paths now raise an `ImportError` that explains the pandas<3.1 requirement and how to fix it, instead of a confusing error from deep inside arcgis. `kapipy.gis.has_arcgis` is `True` only when `arcgis.features.GeoAccessor` imports, and is checked on first use rather than at `import kapipy` (finding 44).
+- The package declares its build backend (setuptools) in a `[build-system]` table instead of relying on the fallback (finding 45).
 
 Releases before 0.4.3: see the git history and [PyPI](https://pypi.org/project/kapipy/#history).

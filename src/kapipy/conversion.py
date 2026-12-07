@@ -7,13 +7,11 @@ from shapely.geometry import shape, box, mapping
 from shapely.ops import unary_union
 from typing import Any, TYPE_CHECKING, Union
 import logging
-from .gis import has_geopandas, has_arcgis, has_arcpy
+from .gis import has_geopandas, has_arcpy, arcgis_available, require_arcgis
 
 if TYPE_CHECKING:
-    if has_geopandas:
-        import geopandas as gpd
-    if has_arcgis:
-        import arcgis
+    import geopandas as gpd
+    import arcgis
 
 logger = logging.getLogger(__name__)
 
@@ -92,8 +90,7 @@ def geojson_to_featureset(
         arcgis.features.FeatureSet: An ArcGIS-compatible FeatureSet.
     """
 
-    if not has_arcgis:
-        raise ImportError("arcgis is not installed.")
+    require_arcgis()
 
     from arcgis.features import FeatureSet, Feature
     from arcgis.geometry import Geometry, SpatialReference
@@ -259,12 +256,12 @@ def geojson_to_sdf(
         arcgis.features.GeoAccessor: A Spatially Enabled DataFrame with the specified CRS and column types.
 
     Raises:
-        ImportError: If arcgis is not installed.
+        ImportError: If arcgis is not installed, or is installed but cannot be
+            imported (for example, pandas is too new for arcgis).
         ValueError: If the geojson input is invalid.
     """
 
-    if not has_arcgis:
-        raise ImportError("arcgis is not installed.")
+    require_arcgis()
 
     import pandas as pd
     from arcgis.features import GeoAccessor, GeoSeriesAccessor
@@ -596,7 +593,7 @@ def get_data_type(obj: Any) -> str:
             pass
 
     # Check for ArcGIS SEDF (Spatially Enabled DataFrame)
-    if has_arcgis:
+    if arcgis_available():
         try:
             import pandas as pd
             from arcgis.features import GeoAccessor
@@ -622,7 +619,7 @@ def get_default_output_format() -> str:
         str: "sdf" if arcgis is installed, "gdf" if geopandas is installed, otherwise "json".
     """
 
-    if has_arcgis:
+    if arcgis_available():
         return "sdf"
     if has_geopandas:
         return "gdf"
@@ -891,9 +888,9 @@ def count_vertices(geom) -> int:
 
     logger.debug(f"Count geom, geom type is: {type(geom)}")
 
-    from .gis import has_geopandas, has_arcgis
+    from .gis import has_geopandas
 
-    if has_arcgis:
+    if arcgis_available():
         from arcgis.geometry import Geometry 
         if isinstance(geom, Geometry):
             return geom.point_count 

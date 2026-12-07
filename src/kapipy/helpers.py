@@ -1,4 +1,4 @@
-from .gis import has_arcgis, has_arcpy
+from .gis import has_arcpy, require_arcgis
 import os
 import logging
 
@@ -6,8 +6,7 @@ logger = logging.getLogger(__name__)
 
 def apply_changes(changes_sdf, target_fc, id_field):
 
-    if not has_arcgis:
-        raise ImportError("The arcgis package is required.")
+    require_arcgis(ImportError, "The arcgis package is required.")
     if not has_arcpy:
         raise ImportError("The arcpy package is required.")
 

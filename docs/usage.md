@@ -11,7 +11,6 @@ This means you need to manually install one of either **geopandas** or **arcgis*
  If you are an ArcGIS user, cloning the default conda environment from ArcGIS Pro or ArcGIS Server should be sufficient, and you just need to install kapipy. If you choose to start with a blank environment and do not intend to install arcpy, you may need to install the following:  
 - pyproj  
 - shapely  
-- pyshp  
 
 ### Jupyter Notebooks  
 If you are starting with a clean Python environment and want to use Jupyter Notebooks (e.g. inside Visual Studio Code), then manually install these packages:  
