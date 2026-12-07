@@ -19,6 +19,8 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - (internal) Tests that call the live Koordinates API are marked `live` and no longer run on every `pytest` run (finding 37). Run them with `pytest --run-live`, which fails if `LINZ_API_KEY` is not set. The `live` and `arcpy` markers are registered and `--strict-markers` is on.
 - (internal) The test suite loads `.env` with `override=True`, so a stale `LINZ_API_KEY` in the shell no longer wins over the key in `.env` (finding 46).
 - (internal) `respx` is added as a development dependency for faking HTTP in tests.
+- (internal) The release workflow (`python-publish.yml`) runs when a GitHub Release is published. It checks the tag against the `pyproject.toml` version, the pre-release flag, the changelog section and, for a final tag, that the commit is on `main`; then it builds once, tests the built wheel, publishes to PyPI and, for final Releases, deploys the docs from the tag. Running it by hand with a tag redeploys only the docs. The procedure is in `RELEASING.md`, with a release PR template.
+- (internal) The test workflow also runs on pushes and pull requests to `main`.
 - (internal) `has_arcgis` is no longer imported into `kapipy.conversion`, `kapipy.wfs_response`, `kapipy.crop_layers_manager` or `kapipy.helpers`. Read it from `kapipy.gis`.
 - (internal) `kapipy.conversion` builds CQL spatial filters through shapely for both GeoDataFrames and spatially enabled DataFrames, and adds `crs_is_north_first` and `swap_xy`. `count_vertices` counts shapely geometries without needing geopandas.
 - (internal) `kapipy.conversion.get_data_type` returns `"geojson"` for a GeoJSON geometry dictionary, and `kapipy.conversion.unsupported_geometry_error` builds the `TypeError` for an unrecognised spatial filter.
@@ -26,6 +28,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 
 ### Removed
 
+- (internal) `build.py`, the local build-and-publish script, the `toml` development dependency it used, and the TestPyPI and PyPI publish indexes in `pyproject.toml`. Releases go through the release workflow (see `RELEASING.md`).
 - `pyshp` is no longer a dependency, because kapipy does not use it (finding 48). Code that relied on kapipy to install `pyshp` must now install it directly.
 - `CropLayersManager.BASE_URL`, the hard-coded LINZ crop layers URL, removed with the credential-exposure fix (see **Security**). It is removed without a deprecation cycle, as an exception to the public-surface policy, because keeping it would point at the wrong portal. Pass `base_url=` to `CropLayersManager` to use a different endpoint.
 

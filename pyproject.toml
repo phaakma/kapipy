@@ -36,24 +36,10 @@ dev = [
  "ipykernel>=6.29.5",
  "pytest>=8.3.5",
  "python-dotenv>=1.1.0",
- "toml>=0.10.2",
  "mkdocs",
  "mkdocs-material",
  "mkdocstrings[python]",
  "ruff>=0.11.13",
  "respx>=0.23.1",
 ]
-
-[tool.uv]
-[[tool.uv.index]]
-name = "testpypi"
-url = "https://test.pypi.org/simple/"
-publish-url = "https://test.pypi.org/legacy/"
-explicit = true
-
-[[tool.uv.index]]
-name = "pypi"
-url = "https://pypi.org/simple/"
-publish-url = "https://upload.pypi.org/legacy/"
-explicit = true
 

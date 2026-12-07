@@ -1,72 +1,174 @@
-# This workflow will upload a Python Package to PyPI when a release is created
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python#publishing-to-package-registries
-
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
+# Release workflow. See RELEASING.md.
+#
+# Publishing a GitHub Release by hand is the only gate that sends a version to
+# PyPI. This workflow never creates or edits a Release.
+#
+#   release (published):  guard -> build -> test the wheel -> publish to PyPI
+#                         -> deploy docs (final Releases only)
+#   workflow_dispatch:    guard (docs only) -> deploy docs from an existing
+#                         final tag. It never publishes to PyPI.
+#
+# The file name and the `pypi` environment must not change: PyPI's trusted
+# publisher for kapipy is registered against them.
 
 name: Upload Python Package
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing final tag to redeploy the docs from (for example v0.4.3)"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
-jobs:
-  release-build:
-    runs-on: ubuntu-latest
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
 
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.flag.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
+          python-version: "3.12"
+
+      - name: Fetch main
+        run: git fetch --no-tags origin main:refs/remotes/origin/main
+
+      - name: Check the release
+        if: github.event_name == 'release'
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: python scripts/release_guard.py --tag "$TAG" --prerelease "$PRERELEASE"
+
+      - name: Check the tag for a docs redeploy
+        if: github.event_name == 'workflow_dispatch'
+        run: python scripts/release_guard.py --tag "$TAG" --docs-only
+
+      - id: flag
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease || 'false' }}
+        run: echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: guard
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Build the sdist and wheel
+        run: uv build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+          if-no-files-found: error
+
+  test-wheel:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - uses: astral-sh/setup-uv@v6
+        with:
           python-version: "3.10"
 
-      - name: Build release distributions
-        run: |
-          # NOTE: put your own distribution build steps here.
-          python -m pip install --upgrade pip
-          pip install uv
-          uv sync
-          uv build          
-
-      - name: Upload distributions
-        uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: release-dists
           path: dist/
+
+      - name: Install the wheel, not the source
+        run: |
+          uv sync --no-install-project
+          wheel="$(ls dist/*.whl)"
+          uv pip install "${wheel}[geopandas]"
+
+      - name: Check that kapipy comes from the wheel
+        run: |
+          uv run --no-sync python - <<'EOF'
+          import kapipy, os
+          print(kapipy.__file__)
+          assert "site-packages" in kapipy.__file__.replace(os.sep, "/"), kapipy.__file__
+          EOF
+
+      - name: Test the wheel
+        run: uv run --no-sync pytest
 
   pypi-publish:
+    needs: test-wheel
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
-    needs:
-      - release-build
-    permissions:
-      # IMPORTANT: this permission is mandatory for trusted publishing
-      id-token: write
-
-    # Dedicated environments with protections for publishing are strongly recommended.
-    # For more information, see: https://docs.github.com/en/actions/deployment/targeting-different-environments/using-environments-for-deployment#deployment-protection-rules
     environment:
       name: pypi
-      # OPTIONAL: uncomment and update to include your PyPI project URL in the deployment status:
-      # url: https://pypi.org/p/YOURPROJECT
-      #
-      # ALTERNATIVE: if your GitHub Release name is the PyPI project version string
-      # ALTERNATIVE: exactly, uncomment the following line instead:
-      # url: https://pypi.org/project/YOURPROJECT/${{ github.event.release.name }}
-
+      url: https://pypi.org/p/kapipy
+    permissions:
+      # Mandatory for trusted publishing.
+      id-token: write
     steps:
-      - name: Retrieve release distributions
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: release-dists
           path: dist/
 
-      - name: Publish release distributions to PyPI
+      - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
+
+  deploy-docs:
+    needs: [guard, pypi-publish]
+    # Final Releases after a successful publish, or a docs-only redeploy.
+    if: >-
+      !cancelled()
+      && needs.guard.result == 'success'
+      && needs.guard.outputs.prerelease == 'false'
+      && (
+        (github.event_name == 'release' && needs.pypi-publish.result == 'success')
+        || (github.event_name == 'workflow_dispatch' && needs.pypi-publish.result == 'skipped')
+      )
+    runs-on: ubuntu-latest
+    concurrency:
+      group: docs-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Deploy the docs from the tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          uv sync --only-group dev --no-install-project
+          uv run --no-sync mkdocs gh-deploy --force --message "Deploy docs from $TAG"
