@@ -481,13 +481,13 @@ def gdf_to_single_polygon_geojson(
     gdf: "gpd.GeoDataFrame",
 ) -> dict[str, Any] | None:
     """
-    Converts a GeoDataFrame containing only polygons to a single polygon GeoJSON geometry.
+    Converts a GeoDataFrame of polygons to a single GeoJSON geometry in WGS84.
 
     Parameters:
-        gdf (gpd.GeoDataFrame): The GeoDataFrame containing only Polygon geometries.
+        gdf (gpd.GeoDataFrame): The GeoDataFrame containing only Polygon or MultiPolygon geometries.
 
     Returns:
-        dict or None: The GeoJSON geometry dictionary, or None if conversion fails.
+        dict or None: The GeoJSON Polygon or MultiPolygon geometry dictionary.
 
     Raises:
         ValueError: If the GeoDataFrame is empty or contains non-polygon geometries.
@@ -497,8 +497,8 @@ def gdf_to_single_polygon_geojson(
     if gdf.empty:
         raise ValueError("gdf must contain at least one geometry.")
 
-    if not all(gdf.geometry.type == "Polygon"):
-        raise ValueError("GeoDataFrame must contain only Polygon geometries.")    
+    if not all(gdf.geometry.type.isin(["Polygon", "MultiPolygon"])):
+        raise ValueError("GeoDataFrame must contain only Polygon or MultiPolygon geometries.")
 
     # convert crs to EPSG:4326 if not already
     if gdf.crs is None:
@@ -721,13 +721,99 @@ def esri_json_to_geojson(esri_json: dict, geom_type: str) -> dict:
             ),
         }
     elif geom_type == "polygon":
-        # Esri JSON uses "rings" for polygons
-        return {
-            "type": "Polygon",
-            "coordinates": esri_json["rings"],
-        }
+        return _esri_rings_to_geojson(esri_json["rings"])
     else:
         raise ValueError(f"Unsupported geometry type: {geom_type}")
+
+
+def _esri_rings_to_geojson(rings: list) -> dict:
+    """
+    Converts Esri JSON polygon rings to a GeoJSON Polygon or MultiPolygon.
+
+    Esri JSON lists every ring of a multipart polygon in one `rings` array:
+    clockwise rings are outer rings and anticlockwise rings are holes. Each
+    hole is assigned to the outer ring that contains it. The result follows
+    RFC 7946: outer rings anticlockwise, holes clockwise.
+    """
+    import shapely
+    from shapely.geometry import LinearRing, MultiPolygon, Polygon
+    from shapely.geometry.polygon import orient
+
+    shells, holes = [], []
+    for ring in rings:
+        (holes if LinearRing(ring).is_ccw else shells).append(ring)
+    if not shells:
+        # Not valid Esri JSON; treat every ring as an outer ring.
+        shells, holes = holes, []
+
+    shell_polygons = [Polygon(shell) for shell in shells]
+    shell_holes = [[] for _ in shells]
+    for hole in holes:
+        point = Polygon(hole).representative_point()
+        for i, shell_polygon in enumerate(shell_polygons):
+            if shell_polygon.contains(point):
+                shell_holes[i].append(hole)
+                break
+        else:
+            raise ValueError("An Esri polygon hole is not inside any outer ring.")
+
+    polygons = [
+        orient(Polygon(shell, shell_holes[i]), sign=1.0)
+        for i, shell in enumerate(shells)
+    ]
+    geom = polygons[0] if len(polygons) == 1 else MultiPolygon(polygons)
+    return json.loads(shapely.to_geojson(geom))
+
+
+EXPORT_EXTENT_MAX_VERTICES = 1000
+
+
+def export_extent_geojson(geojson: dict) -> dict:
+    """
+    Prepares a GeoJSON geometry, in WGS84, for the export API `extent`.
+
+    The Koordinates export API accepts a Polygon or MultiPolygon of no more
+    than 1,000 vertices, and requires clockwise outer rings: it reads an
+    anticlockwise ring as crossing the antimeridian, so the extent covers a
+    different area. This is the opposite of RFC 7946.
+
+    Parameters:
+        geojson (dict): A GeoJSON Polygon or MultiPolygon geometry in WGS84.
+
+    Returns:
+        dict: The geometry with every outer ring clockwise and every hole
+        anticlockwise.
+
+    Raises:
+        ValueError: If the geometry is not a Polygon or MultiPolygon, is empty,
+            or has more than 1,000 vertices.
+    """
+    import shapely
+    from shapely.geometry import MultiPolygon, Polygon, shape
+    from shapely.geometry.polygon import orient
+
+    geom = shape(geojson)
+    if isinstance(geom, Polygon):
+        geom = orient(geom, sign=-1.0)
+    elif isinstance(geom, MultiPolygon):
+        geom = MultiPolygon([orient(p, sign=-1.0) for p in geom.geoms])
+    else:
+        raise ValueError(
+            f"The export extent must be a Polygon or MultiPolygon, not a {geom.geom_type}."
+        )
+    if geom.is_empty:
+        raise ValueError("The export extent is empty.")
+
+    number_of_vertices = count_vertices(geom)
+    logger.debug(f"Vertex count of export extent: {number_of_vertices}")
+    if number_of_vertices > EXPORT_EXTENT_MAX_VERTICES:
+        raise ValueError(
+            f"The export extent has {number_of_vertices} vertices; the export API "
+            f"accepts no more than {EXPORT_EXTENT_MAX_VERTICES:,}. Simplify the "
+            "geometry or use bbox_geometry."
+        )
+
+    return json.loads(shapely.to_geojson(geom))
 
 
 @lru_cache(maxsize=None)
@@ -786,11 +872,6 @@ def _cql_spatial_filter(
     """
     if geom.is_empty:
         raise ValueError("Resulting geometry is empty after union.")
-
-    number_of_vertices = count_vertices(geom)
-    logger.debug(f"Vertex count of filter_geometry: {number_of_vertices}")
-    if number_of_vertices > 999:
-        raise ValueError(f"The filter_geometry has too many vertices for the API to process ({number_of_vertices}). Please reduce below 1000 or use bbox_geometry and filter the result locally afterwards.")
 
     if crs_is_north_first(srid):
         geom = swap_xy(geom)
@@ -889,7 +970,7 @@ def geom_gdf_into_cql_filter(
         str: The constructed CQL filter string.
 
     Raises:
-        ValueError: If the spatial relationship is invalid, the union is empty, or it has more than 999 vertices.
+        ValueError: If the spatial relationship is invalid or the union is empty.
     """
 
     spatial_rel = _normalise_spatial_rel(spatial_rel)
@@ -950,7 +1031,7 @@ def geom_sdf_into_cql_filter(
         str: The constructed CQL filter string.
 
     Raises:
-        ValueError: If the spatial relationship is invalid, the union is empty, or it has more than 999 vertices.
+        ValueError: If the spatial relationship is invalid or the union is empty.
     """
 
     spatial_rel = _normalise_spatial_rel(spatial_rel)

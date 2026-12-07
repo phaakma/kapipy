@@ -1,0 +1,220 @@
+"""Tests for the export extent (findings 13, 14, 41, 42).
+
+HTTP is faked with respx on a non-LINZ portal.
+"""
+
+import json
+
+import httpx
+import pytest
+import respx
+from dacite import from_dict
+from shapely.geometry import LinearRing, MultiPolygon, Point, Polygon, shape
+
+from kapipy.conversion import (
+    esri_json_to_geojson,
+    export_extent_geojson,
+    geom_gdf_into_cql_filter,
+)
+from kapipy.gis import GISK, arcgis_available, has_geopandas
+from kapipy.vector_item import VectorItem
+from sample_api_data import LAYER_JSON
+
+PORTAL = "https://example.test/"
+
+CCW_BOX = {
+    "type": "Polygon",
+    "coordinates": [[[174.0, -41.0], [175.0, -41.0], [175.0, -40.0], [174.0, -40.0], [174.0, -41.0]]],
+}
+
+
+class RecordingAudit:
+    enabled = True
+
+    def add_request_record(self, **kwargs):
+        pass
+
+
+class StubContent:
+    def __init__(self):
+        self.jobs = []
+
+
+def make_layer():
+    item = from_dict(data_class=VectorItem, data=LAYER_JSON)
+    gisk = GISK(url=PORTAL, api_key="dummy-key")
+    item.attach_resources(session=gisk.session, audit=RecordingAudit(), content=StubContent())
+    return item
+
+
+def exterior_rings(geojson):
+    geom = shape(geojson)
+    polygons = geom.geoms if isinstance(geom, MultiPolygon) else [geom]
+    return [p.exterior for p in polygons]
+
+
+def run_export(**kwargs):
+    """Runs export() against faked endpoints and returns the extents sent."""
+    with respx.mock() as router:
+        validate = router.post(url__regex=r".*/exports/validate/$").mock(
+            return_value=httpx.Response(200, json={"items": [{"is_valid": True}]})
+        )
+        export = router.post(url__regex=r".*/exports/$").mock(
+            return_value=httpx.Response(
+                201, json={"id": 1, "url": f"{PORTAL}services/api/v1.x/exports/1/"}
+            )
+        )
+        make_layer().export("geopackage", **kwargs)
+    return (
+        json.loads(validate.calls.last.request.content)["extent"],
+        json.loads(export.calls.last.request.content)["extent"],
+    )
+
+
+def ring_of_n_vertices(n):
+    """A polygon whose ring has n coordinates, including the closing one."""
+    circle = Point(174.5, -41.0).buffer(0.5, quad_segs=400)
+    coords = list(circle.exterior.coords)[: n - 1]
+    return Polygon(coords + [coords[0]])
+
+
+def test_geojson_extent_sent_clockwise():
+    """Finding 41: an anticlockwise GeoJSON extent reaches the API clockwise."""
+    validated, exported = run_export(filter_geometry=CCW_BOX)
+
+    for extent in (validated, exported):
+        assert extent["type"] == "Polygon"
+        assert not LinearRing(extent["coordinates"][0]).is_ccw
+        assert shape(extent).equals(shape(CCW_BOX))
+
+
+def test_multipolygon_extent_accepted():
+    """Finding 14: a MultiPolygon extent is accepted, with every outer ring clockwise."""
+    multi = {
+        "type": "MultiPolygon",
+        "coordinates": [
+            CCW_BOX["coordinates"],
+            [[[176.0, -39.0], [177.0, -39.0], [177.0, -38.0], [176.0, -38.0], [176.0, -39.0]]],
+        ],
+    }
+    _, exported = run_export(filter_geometry=multi)
+
+    assert exported["type"] == "MultiPolygon"
+    assert all(not ring.is_ccw for ring in exterior_rings(exported))
+
+
+def test_holes_sent_anticlockwise():
+    with_hole = Polygon(
+        [(174, -41), (175, -41), (175, -40), (174, -40)],
+        [[(174.2, -40.8), (174.2, -40.2), (174.8, -40.2), (174.8, -40.8)]],
+    )
+    result = export_extent_geojson(json.loads(json.dumps(with_hole.__geo_interface__)))
+
+    assert not LinearRing(result["coordinates"][0]).is_ccw
+    assert LinearRing(result["coordinates"][1]).is_ccw
+
+
+def test_extent_over_1000_vertices_raises_on_export():
+    """Finding 42: the 1,000-vertex limit applies to the export extent."""
+    big = json.loads(json.dumps(ring_of_n_vertices(1001).__geo_interface__))
+
+    with respx.mock(assert_all_called=False) as router:
+        router.route().mock(side_effect=AssertionError("unexpected HTTP request"))
+        with pytest.raises(ValueError, match="1,000"):
+            make_layer().export("geopackage", filter_geometry=big)
+
+
+def test_extent_of_1000_vertices_is_accepted():
+    ok = json.loads(json.dumps(ring_of_n_vertices(1000).__geo_interface__))
+    assert export_extent_geojson(ok)["type"] == "Polygon"
+
+
+def test_non_polygon_extent_raises():
+    with pytest.raises(ValueError, match="Polygon or MultiPolygon"):
+        export_extent_geojson({"type": "Point", "coordinates": [174.0, -41.0]})
+
+
+@pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+def test_gdf_bbox_extent_sent_clockwise():
+    """Finding 41: the bbox_geometry extent built with shapely.box() is sent clockwise."""
+    import geopandas as gpd
+
+    gdf = gpd.GeoDataFrame(geometry=[shape(CCW_BOX)], crs="EPSG:4326")
+    _, exported = run_export(bbox_geometry=gdf)
+
+    assert not LinearRing(exported["coordinates"][0]).is_ccw
+
+
+@pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+def test_gdf_multipolygon_filter_accepted():
+    """Finding 14: a GeoDataFrame of MultiPolygons is accepted on the export path."""
+    import geopandas as gpd
+
+    multi = MultiPolygon([shape(CCW_BOX), Polygon([(176, -39), (177, -39), (177, -38), (176, -38)])])
+    gdf = gpd.GeoDataFrame(geometry=[multi], crs="EPSG:4326")
+    _, exported = run_export(filter_geometry=gdf)
+
+    assert exported["type"] == "MultiPolygon"
+    assert all(not ring.is_ccw for ring in exterior_rings(exported))
+
+
+@pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+def test_cql_filter_has_no_vertex_limit():
+    """Finding 42: the vertex limit is not applied to CQL filters."""
+    import geopandas as gpd
+
+    gdf = gpd.GeoDataFrame(geometry=[ring_of_n_vertices(1200)], crs="EPSG:4326")
+    cql = geom_gdf_into_cql_filter(gdf, "shape", 4326)
+    assert cql.startswith("INTERSECTS(shape,POLYGON")
+
+
+@pytest.mark.skipif(not arcgis_available(), reason="arcgis module not installed")
+def test_sdf_multipart_filter_sent_as_clockwise_multipolygon():
+    """Findings 13 and 41: a two-part SEDF polygon exports as a clockwise MultiPolygon."""
+    import pandas as pd
+    from arcgis.geometry import Polygon as EsriPolygon
+
+    part_a = [[174, -41], [174, -40], [175, -40], [175, -41], [174, -41]]
+    part_b = [[176, -39], [176, -38], [177, -38], [177, -39], [176, -39]]
+    geom = EsriPolygon({"rings": [part_a, part_b], "spatialReference": {"wkid": 4326}})
+    sdf = pd.DataFrame({"id": [1], "SHAPE": [geom]})
+    sdf.spatial.set_geometry("SHAPE")
+
+    _, exported = run_export(filter_geometry=sdf)
+
+    assert exported["type"] == "MultiPolygon"
+    assert shape(exported).area == pytest.approx(2)
+    assert all(not ring.is_ccw for ring in exterior_rings(exported))
+
+
+def test_esri_multipart_polygon_becomes_multipolygon():
+    """Finding 13: two Esri outer rings are two polygons, not a polygon with a hole."""
+    esri = {
+        "rings": [
+            [[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]],
+            [[5, 5], [5, 6], [6, 6], [6, 5], [5, 5]],
+        ]
+    }
+    geojson = esri_json_to_geojson(esri, "polygon")
+
+    assert geojson["type"] == "MultiPolygon"
+    assert shape(geojson).area == pytest.approx(2)
+    # RFC 7946: outer rings anticlockwise
+    assert all(ring.is_ccw for ring in exterior_rings(geojson))
+
+
+def test_esri_polygon_with_hole():
+    """Finding 13: an anticlockwise Esri ring is a hole in the outer ring containing it."""
+    esri = {
+        "rings": [
+            [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]],
+            [[2, 2], [8, 2], [8, 8], [2, 8], [2, 2]],
+        ]
+    }
+    geojson = esri_json_to_geojson(esri, "polygon")
+
+    assert geojson["type"] == "Polygon"
+    assert len(geojson["coordinates"]) == 2
+    assert shape(geojson).area == pytest.approx(64)
+    assert LinearRing(geojson["coordinates"][0]).is_ccw
+    assert not LinearRing(geojson["coordinates"][1]).is_ccw

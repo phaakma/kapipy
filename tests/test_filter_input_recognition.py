@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 import respx
 from dacite import from_dict
+from shapely.geometry import shape
 
 from kapipy.conversion import get_data_type, sdf_to_single_geometry
 from kapipy.gis import GISK, arcgis_available
@@ -98,8 +99,10 @@ def test_export_geojson_dict_filter_is_sent():
 
         item.export("geopackage", filter_geometry=GEOJSON_POLYGON)
 
-    assert json.loads(validate.calls.last.request.content)["extent"] == GEOJSON_POLYGON
-    assert json.loads(export.calls.last.request.content)["extent"] == GEOJSON_POLYGON
+    # The extent is the same shape; B10 sends its ring clockwise.
+    for call in (validate.calls.last, export.calls.last):
+        extent = json.loads(call.request.content)["extent"]
+        assert shape(extent).equals(shape(GEOJSON_POLYGON))
 
 
 def test_get_data_type_geojson_dict():

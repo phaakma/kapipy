@@ -47,6 +47,10 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - A spatially enabled DataFrame `bbox_geometry` or `filter_geometry` in a CRS other than the layer's is now projected to the layer's native CRS. Before, it was projected to EPSG:4326, so the CQL filter carried degrees for a layer in metres (finding 7).
 - `filter_geometry` WKT now has its x and y swapped for whole-number coordinates too. Before, a regular expression swapped only coordinates with a decimal point, so whole-metre NZTM geometries were sent in the wrong axis order (finding 11).
 - CQL `bbox` and `filter_geometry` coordinates now follow the axis order of the layer's native CRS, read from its EPSG definition through pyproj. Layers in north-first CRSs (EPSG:2193, EPSG:4326) are unchanged; layers in east-first CRSs (EPSG:3857, UTM zones) are no longer sent swapped coordinates (finding 12).
+- `export()` now sends the extent with clockwise outer rings, as the Koordinates export API requires. Before, a `bbox_geometry` extent was always anticlockwise, which the API reads as crossing the antimeridian, so the export either failed validation or silently covered the wrong area. GeoJSON, GeoDataFrame and spatially enabled DataFrame `filter_geometry` values are normalised the same way (finding 41).
+- `export()` accepts a MultiPolygon `filter_geometry`, including GeoDataFrames of MultiPolygons, which the export API supports (finding 14).
+- `kapipy.conversion.esri_json_to_geojson` converts a multipart Esri polygon to a GeoJSON MultiPolygon, assigns each hole to the outer ring that contains it, and writes rings in RFC 7946 orientation. Before, every ring went into one Polygon, so a second part became a hole. This affected spatially enabled DataFrame and ArcGIS Polygon export filters (finding 13).
+- The 1,000-vertex limit now applies where the API documents it: `export()` raises `ValueError` for an extent with more than 1,000 vertices, instead of sending it. `query()` no longer rejects a `filter_geometry` with more than 999 vertices, because no such limit is documented for CQL filters (finding 42).
 
 ### Security
 
