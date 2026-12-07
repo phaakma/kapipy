@@ -62,6 +62,8 @@ markdown_extensions:
   - codehilite
   - toc:
       permalink: true
+  - pymdownx.snippets:
+      check_paths: true
 watch:
   - src\kapipy
 
@@ -70,4 +72,5 @@ nav:
   - Usage: usage.md
   - API Reference: reference.md
   - FAQ: faq.md  
+  - Changelog: changelog.md
   - About: about.md  
