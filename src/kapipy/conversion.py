@@ -575,12 +575,20 @@ def get_data_type(obj: Any) -> str:
         obj: The object to check.
 
     Returns:
-        str: "str" if string, "gdf" if GeoDataFrame, "sdf" if ArcGIS SEDF, or "unknown" if none match.
+        str: "str" if string, "geojson" if a GeoJSON geometry dictionary, "gdf" if
+        GeoDataFrame, "sdf" if ArcGIS SEDF (a DataFrame with a geometry column),
+        "ARCGIS_POLYGON" if an ArcGIS Polygon, or "unknown" if none match.
     """
 
     # Check for string
     if isinstance(obj, str):
         return "str"
+
+    # Check for a GeoJSON geometry dictionary
+    if isinstance(obj, dict) and isinstance(obj.get("type"), str) and (
+        "coordinates" in obj or "geometries" in obj
+    ):
+        return "geojson"
 
     # Check for GeoDataFrame
     if has_geopandas:
@@ -599,16 +607,38 @@ def get_data_type(obj: Any) -> str:
             from arcgis.features import GeoAccessor
             from arcgis.geometry import Polygon
 
-            # SEDF is a pandas.DataFrame with a _spatial accessor
-            # pandas.core.frame.DataFrame
-            if isinstance(obj, pd.DataFrame) and hasattr(obj, "spatial"):
-                return "sdf"
+            # With arcgis installed every DataFrame has a .spatial accessor,
+            # so an SEDF is one whose accessor finds a geometry column.
+            if isinstance(obj, pd.DataFrame):
+                try:
+                    if obj.spatial.name is not None:
+                        return "sdf"
+                except Exception:
+                    pass
             if isinstance(obj, Polygon):
                 return "ARCGIS_POLYGON"
         except ImportError:
             pass
 
     return "unknown"
+
+
+def unsupported_geometry_error(name: str, obj: Any, supported: str) -> TypeError:
+    """
+    Build the TypeError raised when a spatial filter argument is not recognised.
+
+    Parameters:
+        name (str): The argument name, such as "filter_geometry".
+        obj: The value that was passed.
+        supported (str): A description of the supported types.
+
+    Returns:
+        TypeError: The error to raise.
+    """
+
+    return TypeError(
+        f"Unsupported {name} type: {type(obj).__name__}. Expected {supported}."
+    )
 
 
 def get_default_output_format() -> str:
@@ -641,8 +671,8 @@ def sdf_to_single_geometry(sdf: "pd.DataFrame") -> Any:
     from arcgis.features import GeoAccessor
 
     geoms = sdf[sdf.spatial.name]
-    union_geom = geoms[0]
-    for geom in geoms[1:]:
+    union_geom = geoms.iloc[0]
+    for geom in geoms.iloc[1:]:
         union_geom = union_geom.union(geom)
     return union_geom
 

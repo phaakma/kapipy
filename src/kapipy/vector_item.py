@@ -12,10 +12,13 @@ from .conversion import (
     bbox_gdf_into_cql_filter,
     geom_gdf_into_cql_filter,
     get_data_type,
+    unsupported_geometry_error,
 )
 from .wfs_utils import download_wfs_data
 
 logger = logging.getLogger(__name__)
+
+QUERY_GEOMETRY_TYPES = "a GeoDataFrame or a spatially enabled DataFrame"
 
 
 @dataclass
@@ -58,6 +61,9 @@ class VectorItem(BaseItem):
 
         Returns:
             dict: The result of the WFS query in JSON format.
+
+        Raises:
+            TypeError: If bbox_geometry or filter_geometry is not a GeoDataFrame or spatially enabled DataFrame.
         """
 
         logger.info(f"Executing WFS query for item with id: {self.id}")
@@ -133,6 +139,10 @@ class VectorItem(BaseItem):
                     srid=self.data.crs.srid,
                     cql_filter=cql_filter,
                 )
+            else:
+                raise unsupported_geometry_error(
+                    "bbox_geometry", bbox_geometry, QUERY_GEOMETRY_TYPES
+                )
 
         if filter_geometry is not None:
             data_type = get_data_type(filter_geometry)
@@ -151,6 +161,10 @@ class VectorItem(BaseItem):
                     srid=self.data.crs.srid,
                     cql_filter=cql_filter,
                     spatial_rel=spatial_rel,
+                )
+            else:
+                raise unsupported_geometry_error(
+                    "filter_geometry", filter_geometry, QUERY_GEOMETRY_TYPES
                 )
 
         if out_sr is None:
