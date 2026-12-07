@@ -61,5 +61,47 @@ The neutral form of a query result that every backend converts from: typed attri
 _Avoid_: FeatureSet, result set, staged result
 
 **Logical field type**:
-The small set of field types Kapipy uses between a portal's field types and a backend's dtypes: integer, float, string, boolean, date and datetime.
+The small set of field types Kapipy uses between a portal's field types and a backend's dtypes: integer, float, string, boolean, date and datetime. A datetime column is timezone-aware UTC if any of its values has an offset; the type is decided per column, never per value.
 _Avoid_: dtype, Esri field type
+
+### Testing
+
+**Characterisation test**:
+A test that pins Kapipy's current public behaviour (dataframe output, CQL, export payload, changeset parameters, audit records) against recorded portal responses, so a refactor that changes it shows up as a failing test. A deliberate change updates the pinned value in the same change.
+_Avoid_: Snapshot test, regression test
+
+**Contract test**:
+One test suite that every backend must pass, run once per available backend against the same feature table.
+_Avoid_: Backend test, interface test
+
+**Live test**:
+A test that calls a real portal with a real API key. It is skipped unless explicitly requested.
+_Avoid_: Integration test, online test
+
+### API
+
+**Public surface**:
+The API Kapipy protects with deprecation warnings until 1.0: what the API reference documents, anything reachable from a `GISK` object, and `kapipy.helpers.apply_changes`. Other modules are internal. See ADR 0003.
+_Avoid_: Public API (when you mean anything importable), exported names
+
+**Core-native filter**:
+A filter geometry that core reads without a backend: a shapely geometry, an object with `__geo_interface__`, a GeoJSON dict (taken as WGS84), or a `CropFeature`. Its CRS comes from `filter_crs=`, or from the object where it has one.
+_Avoid_: Raw geometry, plain geometry
+
+### Releasing
+
+**Release PR**:
+The pull request from `develop` (or a `hotfix/*` branch) into `main` that cuts a final release. It bumps the version, moves the changelog's `## Unreleased` section under the new version heading, and carries the release checklist, including the arcpy gate output.
+_Avoid_: Merge PR, version PR
+
+**Final tag**:
+A `vX.Y.Z` tag with no PEP 440 pre-release suffix, created by publishing a GitHub Release that targets `main`. It is the only kind of tag that deploys the docs. Pre-release tags (`vX.Y.ZrcN`) come from pre-release GitHub Releases that target `develop`.
+_Avoid_: Release tag (when you mean any tag), stable tag
+
+**Publishing a Release**:
+The maintainer publishing a GitHub Release by hand. It is the single, deliberate step that sends a version to PyPI: `python-publish.yml` runs on the `published` event. Drafting a Release does not publish anything.
+_Avoid_: Cutting a tag (when you mean publishing), deploying
+
+**arcpy gate**:
+The local run of the test suite (excluding live tests) in the ArcGIS Pro clone env, which has arcpy. CI cannot install arcpy, so it must pass before each release and its output is pasted into the release PR.
+_Avoid_: Manual test, Pro test

@@ -19,3 +19,4 @@ pyproj is used even when arcpy is installed. ADR 0001 requires the same filter t
 - Filter coordinates for legacy CRSs depend on which PROJ grids are installed (about 2–3 m for NZGD49). Under ADR 0001 a changed CQL string only causes a full re-query, so this is documented, not pinned.
 - Turning field typing on for `.df` and `.gdf` changes their dtypes in 0.5. It is a bug fix and goes in the changelog.
 - A later DuckDB staging store would change only how the feature table is produced, not the backends.
+- A stub polars-st backend and a stub DuckDB backend, built without pyarrow, both implemented the contract without any change to core. Columnar backends need one dtype per column, so time zones are decided per column: a `datetime` column is UTC-aware if any of its values has an offset. The feature table's own constructor validates and normalises its input, so producers other than the WFS parser can build one.
