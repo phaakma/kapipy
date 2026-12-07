@@ -12,6 +12,7 @@ from .conversion import (
     gdf_to_single_polygon_geojson,
     arcgis_polygon_to_geojson,
     gdf_to_single_extent_geojson,
+    export_extent_geojson,
 )
 
 logger = logging.getLogger(__name__)
@@ -552,7 +553,7 @@ class BaseItem(ABC):
             export_format (str): The format to export the item in.
             out_sr (int, optional): The coordinate reference system code to use for the export.
             bbox_geometry (gpd.GeoDataFrame or pd.DataFrame or arcgis.geometry.Polygon, optional): A geometry whose extent is used to filter the export.
-            filter_geometry (dict or gpd.GeoDataFrame or pd.DataFrame, optional): The filter_geometry to use for the export. Should be a GeoJSON dictionary, GeoDataFrame, or SEDF.
+            filter_geometry (dict or gpd.GeoDataFrame or pd.DataFrame, optional): The filter_geometry to use for the export. Should be a GeoJSON dictionary (in WGS84), GeoDataFrame, or SEDF of Polygon or MultiPolygon geometry. Rings are sent clockwise, as the export API requires, whatever their input orientation. The geometry may have no more than 1,000 vertices.
             poll_interval (int, optional): The interval in seconds to poll the export job status. Default is 10 seconds.
             timeout (int, optional): The maximum time in seconds to wait for the export job to complete.
             **kwargs: Additional parameters for the export request.
@@ -561,7 +562,7 @@ class BaseItem(ABC):
             JobResult: A JobResult instance containing the export job details.
 
         Raises:
-            ValueError: If export validation fails.
+            ValueError: If export validation fails, or the filter geometry is not a Polygon or MultiPolygon or has more than 1,000 vertices.
             TypeError: If bbox_geometry or filter_geometry is not a supported type.
         """
 
@@ -612,6 +613,9 @@ class BaseItem(ABC):
                         filter_geometry,
                         "a GeoJSON geometry dictionary, a GeoDataFrame, a spatially enabled DataFrame or an ArcGIS Polygon",
                     )
+
+            if filter_geometry is not None:
+                filter_geometry = export_extent_geojson(filter_geometry)
 
         export_format = self._resolve_export_format(export_format)
 

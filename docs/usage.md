@@ -185,6 +185,8 @@ The **filter_geometry** argument can be passed in as a gdf, sdf or geojson.   An
 
 It is recommended to only have one polygon geometry in the dataframe, and avoid complex geometries with lots of vertices. If there is more than one record in the dataframe, the records will be unioned into one geometry.  
 
+The geometry must be a Polygon or MultiPolygon. A GeoJSON dictionary must be in WGS84 (EPSG:4326). The export API accepts no more than 1,000 vertices, so a larger geometry raises a `ValueError`. kapipy sends the rings clockwise, as the export API requires, whatever their orientation in your data.  
+
 The following example will only return features that intersect the **filter_geometry** object.  
 
 ```python
