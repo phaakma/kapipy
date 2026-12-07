@@ -104,23 +104,25 @@ def geojson_to_featureset(
     else:
         raise ValueError("geojson must be a FeatureCollection or list of features.")
 
-    # validate that any date fields can be parsed
-    # If any value is not parseable, set the field type to string
-    for field in fields:        
-        if field.type.lower() == "date":
+    # Validate that any date fields can be parsed. If any value is not
+    # parseable, treat the field as a string. The override is local: the
+    # caller's FieldDefs (the item's own metadata) are never changed.
+    field_types = {}
+    for field in fields:
+        field_type = field.type
+        if field_type.lower() == "date":
             for feature in features:
                 val = feature.get("properties", {}).get(field.name)
                 if not is_valid_date(val):
-                    # Set this field to string
                     logger.debug(
                         f"Data for date field '{field.name}' was unable to be parsed. Overriding field type to string."
                     )
-                    field.type = "string"
-
+                    field_type = "string"
                     break  # No need to check further for this field
+        field_types[field.name] = field_type
 
     arcgis_fields = [
-        {**asdict(f), "type": map_field_type(f.type)}
+        {**asdict(f), "type": map_field_type(field_types[f.name])}
         for f in fields
         if f.type.lower() != "geometry"  # exclude geometry from field list
     ]
@@ -439,10 +441,6 @@ def project_sdf(sdf, target_wkid=4326):
         A new SDF with geometries reprojected to the target CRS.
     """
 
-    if has_arcpy:            
-        sdf.spatial.project({"wkid": target_wkid})
-        return sdf
-
     try:
         from arcgis.geometry import SpatialReference, Geometry
     except ImportError:
@@ -454,7 +452,15 @@ def project_sdf(sdf, target_wkid=4326):
     if source_wkid == target_wkid:
         return sdf
 
+    # Never change the caller's frame: both branches work on a copy.
+    geometry_column = sdf.spatial.name
     sdf = sdf.copy()
+    sdf.spatial.set_geometry(geometry_column)
+
+    if has_arcpy:
+        sdf.spatial.project({"wkid": target_wkid})
+        return sdf
+
     sdf["SHAPE"] = sdf["SHAPE"].apply(project_arcgis_geometry, source_wkid=source_wkid, target_wkid=target_wkid)
 
     # Update spatial reference metadata
@@ -503,9 +509,9 @@ def gdf_to_single_polygon_geojson(
     if not all(gdf.geometry.type.isin(["Polygon", "MultiPolygon"])):
         raise ValueError("GeoDataFrame must contain only Polygon or MultiPolygon geometries.")
 
-    # convert crs to EPSG:4326 if not already
+    # assume EPSG:4326 if no CRS is set (on a copy, not the caller's gdf)
     if gdf.crs is None:
-        gdf.set_crs(epsg=4326, inplace=True)
+        gdf = gdf.set_crs(epsg=4326)
 
     # Union all geometries into a single geometry
     single_geometry = gdf.union_all()
@@ -540,7 +546,7 @@ def gdf_to_single_extent_geojson(
 
     # Ensure CRS is EPSG:4326
     if gdf.crs is None:
-        gdf.set_crs(epsg=4326, inplace=True)
+        gdf = gdf.set_crs(epsg=4326)
     elif gdf.crs.to_epsg() != 4326:
         gdf = gdf.to_crs(epsg=4326)
 
@@ -898,7 +904,7 @@ def _combine_cql(spatial_filter: str, cql_filter: str | None) -> str:
 
 def _gdf_to_native_crs(gdf: "gpd.GeoDataFrame", srid: int) -> "gpd.GeoDataFrame":
     if gdf.crs is None:
-        gdf.set_crs(epsg=srid, inplace=True)
+        gdf = gdf.set_crs(epsg=srid)
     elif gdf.crs.to_epsg() != srid:
         gdf = gdf.to_crs(epsg=srid)
     return gdf
