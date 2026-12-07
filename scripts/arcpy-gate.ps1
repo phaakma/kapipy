@@ -69,8 +69,13 @@ for name in ("arcpy", "arcgis", "pandas", "pytest", "respx", "dotenv"):
         out["missing"].append(f"{name} ({type(exc).__name__}: {exc})")
 try:
     import kapipy
-    out["kapipy"] = kapipy.__version__
     out["kapipy_path"] = kapipy.__file__
+    # The checkout's version, not the env's install metadata, which may be stale.
+    import tomllib
+    with open("pyproject.toml", "rb") as f:
+        out["kapipy"] = tomllib.load(f)["project"]["version"]
+    if kapipy.__version__ != out["kapipy"]:
+        out["kapipy"] += f" (env metadata says {kapipy.__version__})"
 except Exception as exc:
     out["missing"].append(f"kapipy ({type(exc).__name__}: {exc})")
 for name in ("arcgis", "pandas", "pytest"):
