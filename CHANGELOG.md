@@ -30,5 +30,10 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - `python-dateutil` is now a declared dependency. kapipy imported it but relied on another package to install it (finding 35).
 - When arcgis is installed but cannot be imported (arcgis 2.4.x with pandas 3.1 or later), `.sdf` and the other arcgis paths now raise an `ImportError` that explains the pandas<3.1 requirement and how to fix it, instead of a confusing error from deep inside arcgis. `kapipy.gis.has_arcgis` is `True` only when `arcgis.features.GeoAccessor` imports, and is checked on first use rather than at `import kapipy` (finding 44).
 - The package declares its build backend (setuptools) in a `[build-system]` table instead of relying on the fallback (finding 45).
+- Crop layers: fetching the crop features of a crop layer no longer fails with `AttributeError` on the undefined `features_url`. Looking up a crop layer or crop feature by name with `[...]` no longer fails with `AttributeError` on the undefined `find`. `CropFeature` objects now carry the session (finding 4).
+
+### Security
+
+- Credential-exposure fix: `gisk.content.crop_layers` always called the LINZ crop layers URL, so a `GISK` for any other portal (Stats NZ, LRIS or a custom URL) sent its API key to the LINZ host and got LINZ's crop layers. Crop layers are now read from the session's own portal, at `{portal}/services/api/{api_version}/exports/croplayers/` (findings 20, 43). If you used crop layers with a non-LINZ API key, consider rotating that key.
 
 Releases before 0.4.3: see the git history and [PyPI](https://pypi.org/project/kapipy/#history).

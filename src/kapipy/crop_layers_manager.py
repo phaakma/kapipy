@@ -30,6 +30,7 @@ class CropFeature:
     name: str
     url: str
     geometry: dict
+    _session: Any = field(default=None, repr=False, compare=False, init=False)
 
     def __post_init__(self):
         self._sdf = None
@@ -126,13 +127,17 @@ class CropFeaturesManager:
     def __post_init__(self):
         self._features = None    
 
-    def _fetch_features(self):
-        data = self._session.get(self.features_url)
+    def _fetch_feature(self) -> CropFeature:
+        """
+        Fetches this crop feature, with its geometry, from the API.
+        """
+        data = self._session.get(self.url)
+        feature = from_dict(data_class=CropFeature, data=data)
+        feature._session = self._session
+        return feature
 
-        self._features = [
-            from_dict(data_class=CropFeature, data=_data)
-            for _data in data
-        ]
+    def _fetch_features(self):
+        self._features = [self._fetch_feature()]
 
     def all(self):
         """
@@ -149,8 +154,7 @@ class CropFeaturesManager:
         Returns:
             CropFeature: The crop feature instance.
         """
-        data = self._session.get(self.url)
-        return from_dict(data_class=CropFeature, data=data)
+        return self._fetch_feature()
 
     def find_item(self, name):
         """
@@ -177,7 +181,7 @@ class CropFeaturesManager:
                 if feat.id == key:
                     return feat
         elif isinstance(key, str):
-            return self.find(key)
+            return self.find_item(key)
         raise KeyError(f"Crop feature not found: {key}")
 
     def refresh(self):
@@ -309,13 +313,25 @@ class CropLayer:
 
 class CropLayersManager:
     """
-    Manages all crop layers.
+    Manages all crop layers of the session's portal.
+
+    Crop layers are defined per Koordinates portal, at
+    ``{portal}/services/api/{api_version}/exports/croplayers/``.
     """
+
+    # No longer used: crop layers come from the session's own portal.
+    # Kept until 1.0 under the public-surface policy (ADR 0003).
     BASE_URL = "https://data.linz.govt.nz/services/api/v1.x/exports/croplayers/"
 
     def __init__(self, session: "SessionManager", base_url=None):
-        self._session=session
-        self.base_url = base_url or self.BASE_URL
+        """
+        Args:
+            session (SessionManager): The session of the portal to read crop layers from.
+            base_url (str, optional): The crop layers endpoint. Defaults to the
+                endpoint on the session's own portal.
+        """
+        self._session = session
+        self.base_url = base_url or f"{session.api_url}exports/croplayers/"
         self._layers = None
 
     def _fetch_layers(self):
@@ -373,7 +389,7 @@ class CropLayersManager:
                 if layer.id == key:
                     return layer
         elif isinstance(key, str):
-            return self.find(key)
+            return self.find_item(key)
         raise KeyError(f"Crop layer not found: {key}")
 
     def refresh(self):
