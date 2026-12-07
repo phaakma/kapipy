@@ -412,10 +412,13 @@ def project_arcgis_geometry(geom, source_wkid, target_wkid: int):
 
     shapely_geom = geom.as_shapely
     new_geom = transform(transformer.transform, shapely_geom)
-    return Geometry.from_shapely(
+    projected = Geometry.from_shapely(
         shapely_geometry=new_geom,
         spatial_reference={"wkid": target_wkid}
         )
+    # from_shapely stores coordinates as tuples, which arcgis 2.4 then rejects
+    # when reading .JSON; a JSON round trip turns them into lists.
+    return Geometry(json.loads(json.dumps(dict(projected))))
 
 
 def project_sdf(sdf, target_wkid=4326):

@@ -22,6 +22,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - (internal) `has_arcgis` is no longer imported into `kapipy.conversion`, `kapipy.wfs_response`, `kapipy.crop_layers_manager` or `kapipy.helpers`. Read it from `kapipy.gis`.
 - (internal) `kapipy.conversion` builds CQL spatial filters through shapely for both GeoDataFrames and spatially enabled DataFrames, and adds `crs_is_north_first` and `swap_xy`. `count_vertices` counts shapely geometries without needing geopandas.
 - (internal) `kapipy.conversion.get_data_type` returns `"geojson"` for a GeoJSON geometry dictionary, and `kapipy.conversion.unsupported_geometry_error` builds the `TypeError` for an unrecognised spatial filter.
+- (internal) `kapipy.conversion.export_extent_geojson` prepares the export extent (clockwise rings, Polygon or MultiPolygon, at most `EXPORT_EXTENT_MAX_VERTICES`). `kapipy.conversion.esri_json_to_geojson` returns a MultiPolygon for a multipart Esri polygon, assigns each hole to the outer ring that contains it, and writes rings in RFC 7946 orientation. `gdf_to_single_polygon_geojson` accepts MultiPolygons.
 
 ### Removed
 
@@ -49,7 +50,8 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - CQL `bbox` and `filter_geometry` coordinates now follow the axis order of the layer's native CRS, read from its EPSG definition through pyproj. Layers in north-first CRSs (EPSG:2193, EPSG:4326) are unchanged; layers in east-first CRSs (EPSG:3857, UTM zones) are no longer sent swapped coordinates (finding 12).
 - `export()` now sends the extent with clockwise outer rings, as the Koordinates export API requires. Before, a `bbox_geometry` extent was always anticlockwise, which the API reads as crossing the antimeridian, so the export either failed validation or silently covered the wrong area. GeoJSON, GeoDataFrame and spatially enabled DataFrame `filter_geometry` values are normalised the same way (finding 41).
 - `export()` accepts a MultiPolygon `filter_geometry`, including GeoDataFrames of MultiPolygons, which the export API supports (finding 14).
-- `kapipy.conversion.esri_json_to_geojson` converts a multipart Esri polygon to a GeoJSON MultiPolygon, assigns each hole to the outer ring that contains it, and writes rings in RFC 7946 orientation. Before, every ring went into one Polygon, so a second part became a hole. This affected spatially enabled DataFrame and ArcGIS Polygon export filters (finding 13).
+- A multipart spatially enabled DataFrame or ArcGIS Polygon `filter_geometry` now exports as all of its parts. Before, every ring went into one Polygon, so a second part became a hole (finding 13).
+- Without arcpy, exporting with a spatially enabled DataFrame or ArcGIS Polygon filter in a CRS other than EPSG:4326 no longer fails with `TypeError: 'tuple' object is not an instance of 'list'` from arcgis.
 - The 1,000-vertex limit now applies where the API documents it: `export()` raises `ValueError` for an extent with more than 1,000 vertices, instead of sending it. `query()` no longer rejects a `filter_geometry` with more than 999 vertices, because no such limit is documented for CQL filters (finding 42).
 
 ### Security

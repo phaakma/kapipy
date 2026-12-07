@@ -187,6 +187,34 @@ def test_sdf_multipart_filter_sent_as_clockwise_multipolygon():
     assert all(not ring.is_ccw for ring in exterior_rings(exported))
 
 
+NZTM_SHELL = [[1750000, 5420000], [1750000, 5430000], [1760000, 5430000], [1760000, 5420000], [1750000, 5420000]]
+NZTM_HOLE = [[1752000, 5422000], [1758000, 5422000], [1758000, 5428000], [1752000, 5428000], [1752000, 5422000]]
+
+
+@pytest.mark.skipif(not arcgis_available(), reason="arcgis module not installed")
+@pytest.mark.parametrize("as_sdf", [True, False], ids=["sdf", "arcgis-polygon"])
+def test_reprojected_esri_polygon_keeps_hole(as_sdf):
+    """A polygon with a hole in EPSG:2193 survives reprojection to the export extent."""
+    import pandas as pd
+    from arcgis.geometry import Polygon as EsriPolygon
+
+    geom = EsriPolygon({"rings": [NZTM_SHELL, NZTM_HOLE], "spatialReference": {"wkid": 2193}})
+    if as_sdf:
+        value = pd.DataFrame({"id": [1], "SHAPE": [geom]})
+        value.spatial.set_geometry("SHAPE")
+    else:
+        value = geom
+
+    _, exported = run_export(filter_geometry=value)
+
+    assert exported["type"] == "Polygon"
+    assert len(exported["coordinates"]) == 2
+    assert not LinearRing(exported["coordinates"][0]).is_ccw
+    assert LinearRing(exported["coordinates"][1]).is_ccw
+    outer = Polygon(exported["coordinates"][0]).area
+    assert shape(exported).area == pytest.approx(outer * (1 - 0.36), rel=0.01)
+
+
 def test_esri_multipart_polygon_becomes_multipolygon():
     """Finding 13: two Esri outer rings are two polygons, not a polygon with a hole."""
     esri = {
