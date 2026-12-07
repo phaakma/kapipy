@@ -1,15 +1,15 @@
 authentication:
-  section: linz 
+  section: linz
   username: kapipy_example
 
-audit_folder: C:/temp/data/tcdc
+audit_folder: C:/path/to/audit_folder
 
 # Anything in the default section will be added to each layer
 # but will be overridden if also specified by any layer.
-defaults:  
-  crop_layer_id: 3036
-  crop_feature_id: 10870 #Thames-Coromandel District Council
-  target_db: C:/temp/data/tcdc/linz_tcdc.gdb
+defaults:
+  crop_layer_id: 0000      # replace with the id of a crop layer on the portal
+  crop_feature_id: 00000   # replace with the id of the crop feature (e.g. your district boundary)
+  target_db: C:/path/to/target.gdb
   out_sr: 2193
 
 layers:
@@ -21,4 +21,3 @@ layers:
 
   - id: 50329
     target_fc: NZ_Road_Centrelines_Topo_50k
-

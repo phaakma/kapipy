@@ -10,22 +10,22 @@ The changesets.py file has command line arguments:
 
 YAML is a form of JSON, often used for configuration files. The layout is structured and easy to follow, and can include comments. A small helper function in the script combines the defaults section into each layer section.  
 
-It is assumed that the config file is in the same directory as the changesets.py file.  
+It is assumed that the config file is in the same directory as the changesets.py file. Copy **config.example.yaml** to a new file and replace the placeholder values.  
 
 An example configuration yaml file for the changesets.py looks like the following.
 
 ```yaml
-audit_folder: c:/temp/audit/tcdc
+audit_folder: C:/path/to/audit_folder
 
 authentication:
   section: linz 
   username: kapipy_example
 
 defaults:  
-  crop_layer_id: 3036
-  crop_feature_id: 10870
+  crop_layer_id: 0000      # replace with the id of a crop layer on the portal
+  crop_feature_id: 00000   # replace with the id of the crop feature
   out_sr: 2193
-  target_db: C:/temp/data/LINZ/linz_tcdc.gdb
+  target_db: C:/path/to/target.gdb
 
 layers:
   - id: 50772
@@ -42,7 +42,7 @@ The **layers** is a list, requiring the layer id and the name of the target feat
 The **target_db** is either a file geodatabase or sde connection file for an enterprise geodatabase. The target feature classes for each layer will end up in this database.  
 See below regarding **authentication**.  
 
-The crop feature is a convenience thing from the LINZ API, where the ids in this example correspond to the district boundary for Thames-Coromandel District Council. Alternatively, in the script you could load in a polygon boundary from a local file and use that instead.   
+The crop feature is a convenience provided by the portal: the ids select a boundary polygon, such as your district boundary. Crop layers are read from the portal you connect to, so the ids must exist on that portal. Alternatively, in the script you could load in a polygon boundary from a local file and use that instead.   
 
 ## Authentication and Keyring  
 
@@ -73,13 +73,13 @@ Run the following to query and copy the data into your target.
 - Update the path to the desired python.exe and to *changesets.py* as specific to your environment.  
 
 ```bash
-path/to/python.exe path/to/changesets.py --changeset --file config_tcdc.yaml
+path/to/python.exe path/to/changesets.py --changeset --file config.example.yaml
 ```
 
 Or, to force retrieving all records, run the following.  
 
 ```bash
-path/to/python.exe path/to/changesets.py --all --file config_tcdc.yaml
+path/to/python.exe path/to/changesets.py --all --file config.example.yaml
 ```
 
 ## Scheduling  

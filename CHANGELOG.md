@@ -25,6 +25,8 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - (internal) `kapipy.conversion` builds CQL spatial filters through shapely for both GeoDataFrames and spatially enabled DataFrames, and adds `crs_is_north_first` and `swap_xy`. `count_vertices` counts shapely geometries without needing geopandas.
 - (internal) `kapipy.conversion.get_data_type` returns `"geojson"` for a GeoJSON geometry dictionary, and `kapipy.conversion.unsupported_geometry_error` builds the `TypeError` for an unrecognised spatial filter.
 - (internal) `kapipy.conversion.export_extent_geojson` prepares the export extent (clockwise rings, Polygon or MultiPolygon, at most `EXPORT_EXTENT_MAX_VERTICES`). `kapipy.conversion.esri_json_to_geojson` returns a MultiPolygon for a multipart Esri polygon, assigns each hole to the outer ring that contains it, and writes rings in RFC 7946 orientation. `gdf_to_single_polygon_geojson` accepts MultiPolygons.
+- Documentation: the Examples page is in the navigation, with its to-do notes replaced by a changeset example. The Usage page describes the `[geopandas]` and `[arcgis]` extras, says ArcGIS Pro users install plain `kapipy` into a cloned environment, and lists the 0.4.3 changes that may affect existing code.
+- The example scripts use generic configuration files (`config.example.yaml`) with placeholder values. The export example reads its crop region from the configuration file instead of hard-coding it.
 
 ### Removed
 
