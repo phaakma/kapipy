@@ -1,6 +1,8 @@
 import httpx
 import logging
 
+from .custom_errors import BadRequest, ServerError
+
 logger = logging.getLogger(__name__)
 # The default httpx logging level is INFO which spams the logs
 # when otherwise trying to log script messages.

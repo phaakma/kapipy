@@ -27,6 +27,9 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 
 ### Fixed
 
+- A 400 response or a network error in a Koordinates API request now raises `BadRequest` or `ServerError` as documented, instead of `NameError` (finding 1).
+- `ContentManager.get` raises `UnknownItemTypeError` for an item kind kapipy does not support, instead of `NameError` (finding 2).
+- `kapipy.helpers.apply_changes` no longer fails with `NameError` when an update changes a date field (finding 3).
 - `python-dateutil` is now a declared dependency. kapipy imported it but relied on another package to install it (finding 35).
 - When arcgis is installed but cannot be imported (arcgis 2.4.x with pandas 3.1 or later), `.sdf` and the other arcgis paths now raise an `ImportError` that explains the pandas<3.1 requirement and how to fix it, instead of a confusing error from deep inside arcgis. `kapipy.gis.has_arcgis` is `True` only when `arcgis.features.GeoAccessor` imports, and is checked on first use rather than at `import kapipy` (finding 44).
 - The package declares its build backend (setuptools) in a `[build-system]` table instead of relying on the fallback (finding 45).
