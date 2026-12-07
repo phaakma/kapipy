@@ -81,7 +81,8 @@ def test_portal_without_crop_layers(gisk):
     crop_layers = gisk.content.crop_layers
 
     assert crop_layers.all() == []
-    assert crop_layers.get(2005) is None
+    with pytest.raises(KeyError):
+        crop_layers.get(2005)
     assert crop_layers.find_item("map sheets") is None
     with pytest.raises(KeyError):
         crop_layers[2005]
@@ -131,4 +132,16 @@ def test_crop_feature_carries_the_session(gisk, portal):
 
     assert manager.get()._session is gisk.session
     assert manager.all()[0]._session is gisk.session
+    assert_only_portal_called(portal)
+
+
+def test_get_unknown_id_raises_key_error(gisk, portal):
+    """A stale crop layer or crop feature id raises KeyError naming the id,
+    not a confusing AttributeError on None further down the chain."""
+    crop_layers = gisk.content.crop_layers
+
+    with pytest.raises(KeyError, match="9999"):
+        crop_layers.get(9999)
+    with pytest.raises(KeyError, match="10870"):
+        crop_layers.get(2005).get(10870)
     assert_only_portal_called(portal)
