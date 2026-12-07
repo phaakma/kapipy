@@ -20,7 +20,6 @@ Recommend using the existing conda manager that comes installed with ArcGIS Pro 
 If using arcgis module but not arcpy installed, need to install:
 - pyproj
 - shapely  
-- pyshp
   
 Optionally pip install dotenv if wanting to use that.  
 If creating a blank conda environment (rather than cloning the default), and

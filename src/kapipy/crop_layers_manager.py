@@ -10,7 +10,7 @@ from .conversion import (
     json_to_df,
 )
 
-from .gis import has_geopandas, has_arcgis
+from .gis import has_geopandas, require_arcgis
 
 logger = logging.getLogger(__name__)
 
@@ -64,11 +64,12 @@ class CropFeature:
 
         Raises:
             ValueError: If the arcgis package is not installed.
+            ImportError: If arcgis is installed but cannot be imported
+                (for example, pandas is too new for arcgis).
             Exception: If conversion fails.
         """
 
-        if not has_arcgis:
-            raise ValueError("Arcgis is not installed")
+        require_arcgis(ValueError, "Arcgis is not installed")
 
         logger.debug(self.geometry)
 
