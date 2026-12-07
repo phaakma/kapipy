@@ -317,11 +317,8 @@ class CropLayersManager:
 
     Crop layers are defined per Koordinates portal, at
     ``{portal}/services/api/{api_version}/exports/croplayers/``.
+    A portal without crop layers returns an empty list.
     """
-
-    # No longer used: crop layers come from the session's own portal.
-    # Kept until 1.0 under the public-surface policy (ADR 0003).
-    BASE_URL = "https://data.linz.govt.nz/services/api/v1.x/exports/croplayers/"
 
     def __init__(self, session: "SessionManager", base_url=None):
         """

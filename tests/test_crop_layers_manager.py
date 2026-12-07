@@ -74,6 +74,19 @@ def test_crop_layers_use_the_sessions_portal(gisk, portal):
     assert_only_portal_called(portal)
 
 
+@respx.mock
+def test_portal_without_crop_layers(gisk):
+    """Portals without crop layers (e.g. Stats NZ) return an empty list, not an error."""
+    respx.get(CROP_LAYERS_URL).mock(return_value=httpx.Response(200, json=[]))
+    crop_layers = gisk.content.crop_layers
+
+    assert crop_layers.all() == []
+    assert crop_layers.get(2005) is None
+    assert crop_layers.find_item("map sheets") is None
+    with pytest.raises(KeyError):
+        crop_layers[2005]
+
+
 def test_linz_portal_still_uses_linz_crop_layers():
     gisk = GISK(name="linz", api_key="dummy-key")
 

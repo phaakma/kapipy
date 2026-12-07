@@ -24,6 +24,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 ### Removed
 
 - `pyshp` is no longer a dependency, because kapipy does not use it (finding 48). Code that relied on kapipy to install `pyshp` must now install it directly.
+- `CropLayersManager.BASE_URL`, the hard-coded LINZ crop layers URL, removed with the credential-exposure fix (see **Security**). It is removed without a deprecation cycle, as an exception to the public-surface policy, because keeping it would point at the wrong portal. Pass `base_url=` to `CropLayersManager` to use a different endpoint.
 
 ### Fixed
 
@@ -34,6 +35,6 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 
 ### Security
 
-- Credential-exposure fix: `gisk.content.crop_layers` always called the LINZ crop layers URL, so a `GISK` for any other portal (Stats NZ, LRIS or a custom URL) sent its API key to the LINZ host and got LINZ's crop layers. Crop layers are now read from the session's own portal, at `{portal}/services/api/{api_version}/exports/croplayers/` (findings 20, 43). If you used crop layers with a non-LINZ API key, consider rotating that key.
+- Credential-exposure fix: `gisk.content.crop_layers` always called the LINZ crop layers URL, so a `GISK` for any other portal (Stats NZ, LRIS or a custom URL) sent its API key to the LINZ host and got LINZ's crop layers. Crop layers are now read from the session's own portal, at `{portal}/services/api/{api_version}/exports/croplayers/` (findings 20, 43). A portal without crop layers returns an empty list. If you used crop layers with a non-LINZ API key, consider rotating that key.
 
 Releases before 0.4.3: see the git history and [PyPI](https://pypi.org/project/kapipy/#history).
