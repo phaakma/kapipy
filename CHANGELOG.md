@@ -31,6 +31,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 
 ### Fixed
 
+- kapipy no longer changes the caller's data (findings 16, 21, 22). A GeoDataFrame filter with no CRS keeps `crs=None` (kapipy assumes the CRS on its own copy). A spatially enabled DataFrame filter is no longer reprojected in place when arcpy is present, and a frame already in the target CRS is no longer reprojected at all. A date field whose values cannot be parsed is still returned as a string in `.sdf`, but the item's own field metadata stays `date`, so later queries are unaffected.
 - A 400 response or a network error in a Koordinates API request now raises `BadRequest` or `ServerError` as documented, instead of `NameError` (finding 1).
 - `ContentManager.get` raises `UnknownItemTypeError` for an item kind kapipy does not support, instead of `NameError` (finding 2).
 - `kapipy.helpers.apply_changes` no longer fails with `NameError` when an update changes a date field (finding 3).
