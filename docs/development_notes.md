@@ -91,6 +91,14 @@ uv run -m pytest tests/test_simple.py::test_validate_layer_export_params --log-c
 
 There is currently very limited test coverage. Any live tests require a "LINZ_API_KEY" entry to exist in a .env file in the root project folder.  
 
+### arcpy gate
+CI cannot install arcpy, so the suite (excluding live tests, including `arcpy`-marked tests) is run locally in the ArcGIS Pro clone env before each release, and in any PR that touches an arcpy path. From the repo root, in PowerShell:  
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\arcpy-gate.ps1
+```  
+
+The script tests this checkout's `src` folder (even if the env has kapipy installed from elsewhere), installs nothing, and ends with a summary block to paste into the PR. It defaults to `%LOCALAPPDATA%\ESRI\conda\envs\arcgispro-py3-clone`; pass `-EnvPath` for another clone. Any further arguments go to pytest (for example `-x`). The clone needs `pytest`, `respx` and `python-dotenv`; install them into the clone, never into `arcgispro-py3` itself.  
+
 To manually test the current build in a conda ArcGIS environment, need to manually install the current build into that environment.  
 - Open the ArcGIS python command prompt.  
 - Activate the desired environment.  

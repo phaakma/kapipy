@@ -12,6 +12,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - This changelog, also published as the Changelog page of the documentation.
 - A pull request template with a changelog checklist item.
 - Optional extras: `pip install kapipy[geopandas]` installs `geopandas>=1.0`, and `pip install kapipy[arcgis]` installs `arcgis>=2.4` with `pandas<3.1` (finding 36). ArcGIS Pro users should install plain `kapipy` into a cloned Pro environment, not the `arcgis` extra, so that pip does not replace the conda-managed arcgis and pandas.
+- `scripts/arcpy-gate.ps1`, the local arcpy gate: it runs the test suite (excluding live tests) in the ArcGIS Pro clone env and prints a version and result summary to paste into a PR.
 
 ### Changed
 
