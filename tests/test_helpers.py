@@ -50,3 +50,58 @@ def test_update_sets_date_field(target_fc):
     with arcpy.da.SearchCursor(target_fc, ["id", "updated", "name"]) as cursor:
         rows = list(cursor)
     assert rows == [(1, datetime(2024, 5, 6, 7, 8, 9), "new")]
+
+
+def _point_changes(rows):
+    """A spatially enabled DataFrame of changes, from dicts with x and y keys."""
+    df = pd.DataFrame(rows)
+    return GeoAccessor.from_xy(df, "x", "y", sr=2193).drop(columns=["x", "y"])
+
+
+@pytest.fixture
+def keyed_fc(tmp_path):
+    """A point feature class keyed on `feature_key`, with no field named `id`."""
+    gdb = arcpy.management.CreateFileGDB(str(tmp_path), "keyed.gdb")[0]
+    fc = arcpy.management.CreateFeatureclass(
+        gdb, "keyed", "POINT", spatial_reference=arcpy.SpatialReference(2193)
+    )[0]
+    arcpy.management.AddField(fc, "feature_key", "LONG")
+    with arcpy.da.InsertCursor(fc, ["SHAPE@XY", "feature_key"]) as cursor:
+        for key in (1, 2, 3):
+            cursor.insertRow(((1750000.0 + key, 5900000.0), key))
+    return fc
+
+
+def test_delete_uses_id_field(keyed_fc):
+    """Finding 17: the delete clause uses id_field, not a hardcoded `id`."""
+    changes = _point_changes(
+        [
+            {"feature_key": 1, "__change__": "DELETE", "x": 1750001.0, "y": 5900000.0},
+            {"feature_key": 3, "__change__": "DELETE", "x": 1750003.0, "y": 5900000.0},
+        ]
+    )
+
+    apply_changes(changes, keyed_fc, "feature_key")
+
+    with arcpy.da.SearchCursor(keyed_fc, ["feature_key"]) as cursor:
+        assert [row[0] for row in cursor] == [2]
+
+
+def test_missing_target_raises(tmp_path):
+    """Finding 49: a missing target feature class raises instead of logging."""
+    changes = _point_changes(
+        [{"id": 1, "__change__": "DELETE", "x": 1750000.0, "y": 5900000.0}]
+    )
+    missing = str(tmp_path / "missing.gdb" / "nothing")
+
+    with pytest.raises(ValueError, match="does not exist"):
+        apply_changes(changes, missing, "id")
+
+
+def test_empty_changes_is_quiet_no_op(tmp_path):
+    """Finding 49: an empty changeset is still a no-op, even for a missing target."""
+    changes = _point_changes(
+        [{"id": 1, "__change__": "DELETE", "x": 1750000.0, "y": 5900000.0}]
+    ).iloc[0:0]
+
+    assert apply_changes(changes, str(tmp_path / "missing.gdb" / "nothing"), "id") is None
