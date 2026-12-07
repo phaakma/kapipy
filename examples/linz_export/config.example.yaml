@@ -1,0 +1,27 @@
+audit_folder: C:/path/to/audit_folder
+
+# The Stats NZ layer and CQL filter that select the polygon used to crop every export.
+crop_region:
+  layer_id: 120946   # Stats NZ Regional Council boundaries
+  cql_filter: "REGC2025_V1_00_NAME='Your Region'"
+
+# Anything in the default section will be added to each layer
+# but will be overridden if also specified by any layer.
+defaults:
+  target_db: C:/path/to/target.gdb
+  out_sr: 2193
+
+linz_layers:
+  - id: 123113
+    target_fc: NZ_Addresses
+
+  - id: 51681
+    target_fc: NZ_Place_Names_NZGB
+    out_sr: 4326 # LINZ does not export this layer as 2193
+
+statsnz_layers:
+  - id: 120963
+    target_fc: Territorial_Authorities
+
+  - id: 120946
+    target_fc: Regional_Councils

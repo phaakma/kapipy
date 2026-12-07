@@ -3,18 +3,37 @@
 This guide walks you through the main ways to use the `kapipy` package to query and download data from the LINZ Data Service via Koordinates.
 
 ## Installation Notes  
-Kapipy is designed to use either GeoPandas or the ArcGIS API for Python, returning and reading data as either a GeoDataFrame or a Spatially Enabled DataFrame respectively.  Neither package is defined as a requirement of kapipy, as users may choose to use one over the other and may not want the other automatically installed.  
+Kapipy is designed to use either GeoPandas or the ArcGIS API for Python, returning and reading data as either a GeoDataFrame or a Spatially Enabled DataFrame respectively.  Neither package is a required dependency, as users may choose one over the other and may not want the other installed automatically.  
 
-This means you need to manually install one of either **geopandas** or **arcgis** into your Python environment.
+Install kapipy with the extra for the package you want:
 
-### ArcGIS  
- If you are an ArcGIS user, cloning the default conda environment from ArcGIS Pro or ArcGIS Server should be sufficient, and you just need to install kapipy. If you choose to start with a blank environment and do not intend to install arcpy, you may need to install the following:  
-- pyproj  
-- shapely  
+```bash
+pip install kapipy[geopandas]   # installs geopandas>=1.0
+pip install kapipy[arcgis]      # installs arcgis>=2.4 and pandas<3.1
+```
+
+The `arcgis` extra pins `pandas<3.1` because arcgis 2.4.x does not import with pandas 3.1 or later.
+
+### ArcGIS Pro and ArcGIS Server  
+Clone the default conda environment from ArcGIS Pro or ArcGIS Server and install **plain `kapipy`** into the clone:
+
+```bash
+pip install kapipy
+```
+
+Do not install `kapipy[arcgis]` into a Pro clone: pip would try to replace the conda-managed arcgis and pandas. Never install anything into the default `arcgispro-py3` environment.
 
 ### Jupyter Notebooks  
 If you are starting with a clean Python environment and want to use Jupyter Notebooks (e.g. inside Visual Studio Code), then manually install these packages:  
 - ipykernel  
+
+## Changes in 0.4.3 that may affect you  
+
+- **`apply_changes` raises on a missing target.** `kapipy.helpers.apply_changes` raises `ValueError` when the target feature class does not exist, instead of logging an error and returning. A scheduled sync now fails loudly rather than doing nothing. An empty changeset is still a quiet no-op.
+- **Crop layers are per portal.** `gis.content.crop_layers` reads crop layers from the portal you connected to, not always from LINZ. Crop layer and crop feature ids must exist on that portal. `CropLayersManager.BASE_URL` is removed.
+- **`pyshp` is no longer installed.** kapipy never used it. Install `pyshp` directly if your own code needs it.
+
+See the [Changelog](changelog.md) for the full list.
 
 ## Connecting to the various open data portals  
 

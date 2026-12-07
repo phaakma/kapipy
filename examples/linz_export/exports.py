@@ -217,11 +217,13 @@ def main(args):
     statsnz.audit.enable_auditing(folder=audit_folder)
     statsnz.content.download_folder = audit_folder
 
-    regional_councils = statsnz.content.get("120946")
-    waikato_region = regional_councils.query(cql_filter="REGC2025_V1_00_NAME='Waikato Region'")
-    logger.info(f'Waikato Region: {len(waikato_region.sdf)}')
+    # The crop region is set in the config file: a Stats NZ layer and a CQL filter
+    crop_region_config = config["crop_region"]
+    crop_layer = statsnz.content.get(str(crop_region_config["layer_id"]))
+    crop_region = crop_layer.query(cql_filter=crop_region_config["cql_filter"])
+    logger.info(f'Crop region features: {len(crop_region.sdf)}')
 
-    process_exports(layers=statsnz_layers, gisk=statsnz, folder=audit_folder, crop_sdf=waikato_region.sdf)    
+    process_exports(layers=statsnz_layers, gisk=statsnz, folder=audit_folder, crop_sdf=crop_region.sdf)
 
     # Connect to LINZ
     # assumes api key previously stored using keyring
@@ -229,7 +231,7 @@ def main(args):
     linz = GISK(name="linz", api_key=linz_api_key)
     linz.audit.enable_auditing(folder=audit_folder)
     linz.content.download_folder = audit_folder
-    process_exports(layers=linz_layers, gisk=linz, folder=audit_folder, crop_sdf=waikato_region.sdf)    
+    process_exports(layers=linz_layers, gisk=linz, folder=audit_folder, crop_sdf=crop_region.sdf)
 
     logger.info(f"Finished processing all layers")
 
