@@ -115,14 +115,15 @@ def test_plain_dataframe_is_not_sdf():
 
 
 @pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
-def test_sdf_to_single_geometry_permuted_index():
+@pytest.mark.parametrize("index", [[7, 3], [1, 0]])
+def test_sdf_to_single_geometry_permuted_index(index):
     """Finding 15: the union uses positions, not index labels."""
     from arcgis.geometry import Polygon
 
     sr = {"wkid": 2193}
     left = Polygon({"rings": [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]], "spatialReference": sr})
     right = Polygon({"rings": [[[10, 0], [10, 10], [20, 10], [20, 0], [10, 0]]], "spatialReference": sr})
-    sdf = pd.DataFrame({"id": [1, 2], "SHAPE": [left, right]}, index=[7, 3])
+    sdf = pd.DataFrame({"id": [1, 2], "SHAPE": [left, right]}, index=index)
     sdf.spatial.set_geometry("SHAPE")
     assert get_data_type(sdf) == "sdf"
 

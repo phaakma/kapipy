@@ -117,7 +117,7 @@ data = itm.query(from_time="AUDIT_MANAGER", out_sr=2193)
 ```  
 
 ### Query with a spatial filter  
-The **filter_geometry** argument can be passed in as a gdf or sdf.  
+The **filter_geometry** argument can be passed in as a gdf or sdf.   Any other type raises a `TypeError`.  
 
 It is recommended to only have one polygon geometry in the dataframe, and avoid complex geometries with lots of vertices. If your use case requires a complex polygon geometry that the API can't handle, consider making the query using the bbox extent and then doing a local intersect on the data afterwards to drop the features you don't want.   
 
@@ -136,7 +136,7 @@ data.sdf.head()
 
 ### Query using a spatial filter extent - bbox  
 
-The **bbox_geometry** argument can be passed in as a gdf or sdf.  
+The **bbox_geometry** argument can be passed in as a gdf or sdf.   Any other type raises a `TypeError`.  
 
 If there is more than one record in the dataframe, the extent of all geometries is calculated. The more records, the longer this will take which is why it is recommended to only have one record or at least minimise the number.     
 
@@ -181,7 +181,7 @@ job.download(folder=r"c:/temp")
 
 ### Generate an export using a spatial filter    
 
-The **filter_geometry** argument can be passed in as a gdf, sdf or geojson.  
+The **filter_geometry** argument can be passed in as a gdf, sdf or geojson.   Any other type raises a `TypeError`.  
 
 It is recommended to only have one polygon geometry in the dataframe, and avoid complex geometries with lots of vertices. If there is more than one record in the dataframe, the records will be unioned into one geometry.  
 
