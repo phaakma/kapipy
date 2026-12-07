@@ -106,8 +106,8 @@ jobs:
       - name: Install the wheel, not the source
         run: |
           uv sync --no-install-project
-          wheel="$(ls dist/*.whl)"
-          uv pip install "${wheel}[geopandas]"
+          wheels=(dist/*.whl)
+          uv pip install "${wheels[0]}[geopandas]"
 
       - name: Check that kapipy comes from the wheel
         run: |
