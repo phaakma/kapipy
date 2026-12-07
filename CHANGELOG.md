@@ -38,6 +38,10 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - A changeset `query()` with both `from_time` and `to_time` now sends the `viewparams` time window. Before, the window was dropped whenever `to_time` was given (finding 5).
 - `TableItem.query()` now records the downloaded feature count as `total_features` in the audit record, instead of an empty string (finding 6).
 - `query()` with `result_record_count` no longer returns more features than requested when the count is not a multiple of the page size (finding 18).
+- `query()` and `export()` now raise `TypeError` when `bbox_geometry` or `filter_geometry` is a type they do not recognise. Before, the filter was silently dropped and the whole layer was downloaded or exported (findings 8, 9).
+- `export()` accepts a GeoJSON geometry dictionary as `filter_geometry`, as its docstring says. Before, the dictionary was silently dropped (finding 9).
+- With arcgis installed, a plain pandas DataFrame with no geometry column is no longer treated as a spatially enabled DataFrame (finding 10).
+- Unioning a spatially enabled DataFrame filter no longer fails or uses the wrong rows when its index is not 0, 1, 2, … (finding 15).
 
 ### Security
 
