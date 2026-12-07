@@ -20,6 +20,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - (internal) The test suite loads `.env` with `override=True`, so a stale `LINZ_API_KEY` in the shell no longer wins over the key in `.env` (finding 46).
 - (internal) `respx` is added as a development dependency for faking HTTP in tests.
 - (internal) `has_arcgis` is no longer imported into `kapipy.conversion`, `kapipy.wfs_response`, `kapipy.crop_layers_manager` or `kapipy.helpers`. Read it from `kapipy.gis`.
+- (internal) `kapipy.conversion` builds CQL spatial filters through shapely for both GeoDataFrames and spatially enabled DataFrames, and adds `crs_is_north_first` and `swap_xy`. `count_vertices` counts shapely geometries without needing geopandas.
 - (internal) `kapipy.conversion.get_data_type` returns `"geojson"` for a GeoJSON geometry dictionary, and `kapipy.conversion.unsupported_geometry_error` builds the `TypeError` for an unrecognised spatial filter.
 
 ### Removed
@@ -43,6 +44,9 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - `export()` accepts a GeoJSON geometry dictionary as `filter_geometry`, as its docstring says. Before, the dictionary was silently dropped (finding 9).
 - With arcgis installed, a plain pandas DataFrame with no geometry column is no longer treated as a spatially enabled DataFrame (finding 10).
 - Unioning a spatially enabled DataFrame filter no longer fails or uses the wrong rows when its index is not 0, 1, 2, … (finding 15).
+- A spatially enabled DataFrame `bbox_geometry` or `filter_geometry` in a CRS other than the layer's is now projected to the layer's native CRS. Before, it was projected to EPSG:4326, so the CQL filter carried degrees for a layer in metres (finding 7).
+- `filter_geometry` WKT now has its x and y swapped for whole-number coordinates too. Before, a regular expression swapped only coordinates with a decimal point, so whole-metre NZTM geometries were sent in the wrong axis order (finding 11).
+- CQL `bbox` and `filter_geometry` coordinates now follow the axis order of the layer's native CRS, read from its EPSG definition through pyproj. Layers in north-first CRSs (EPSG:2193, EPSG:4326) are unchanged; layers in east-first CRSs (EPSG:3857, UTM zones) are no longer sent swapped coordinates (finding 12).
 
 ### Security
 

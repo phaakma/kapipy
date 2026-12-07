@@ -1,6 +1,6 @@
 import pandas as pd
 import json
-import re
+from functools import lru_cache
 from dateutil.parser import parse as date_parse
 from dataclasses import asdict
 from shapely.geometry import shape, box, mapping
@@ -730,16 +730,125 @@ def esri_json_to_geojson(esri_json: dict, geom_type: str) -> dict:
         raise ValueError(f"Unsupported geometry type: {geom_type}")
 
 
+@lru_cache(maxsize=None)
+def crs_is_north_first(srid: int) -> bool:
+    """
+    Reports whether a CRS lists north (or latitude) as its first axis.
+
+    The answer comes from the EPSG definition of the CRS, through pyproj.
+    For example, EPSG:4326 and EPSG:2193 are north first; EPSG:3857 and the
+    UTM zones are east first.
+
+    Parameters:
+        srid (int): The EPSG code of the CRS.
+
+    Returns:
+        bool: True if the first axis points north or south.
+    """
+    from pyproj import CRS
+
+    first_axis = CRS.from_epsg(srid).axis_info[0]
+    return first_axis.direction.lower() in ("north", "south")
+
+
+def swap_xy(geom):
+    """
+    Returns a copy of a shapely geometry with each x and y swapped.
+
+    Parameters:
+        geom (shapely.geometry.base.BaseGeometry): The geometry.
+
+    Returns:
+        shapely.geometry.base.BaseGeometry: The geometry with swapped axes.
+    """
+    import shapely
+
+    return shapely.transform(geom, lambda coords: coords[:, ::-1])
+
+
+def _cql_bbox(bounds: tuple, geometry_field: str, srid: int) -> str:
+    """
+    Formats (min x, min y, max x, max y) bounds as a CQL bbox in the axis
+    order of the layer's native CRS.
+    """
+    min_x, min_y, max_x, max_y = (float(v) for v in bounds)
+    if crs_is_north_first(srid):
+        return f"bbox({geometry_field},{min_y},{min_x},{max_y},{max_x})"
+    return f"bbox({geometry_field},{min_x},{min_y},{max_x},{max_y})"
+
+
+def _cql_spatial_filter(
+    geom, geometry_field: str, srid: int, spatial_rel: str
+) -> str:
+    """
+    Formats a shapely geometry, already in the layer's native CRS, as a CQL
+    spatial predicate with WKT in the axis order of that CRS.
+    """
+    if geom.is_empty:
+        raise ValueError("Resulting geometry is empty after union.")
+
+    number_of_vertices = count_vertices(geom)
+    logger.debug(f"Vertex count of filter_geometry: {number_of_vertices}")
+    if number_of_vertices > 999:
+        raise ValueError(f"The filter_geometry has too many vertices for the API to process ({number_of_vertices}). Please reduce below 1000 or use bbox_geometry and filter the result locally afterwards.")
+
+    if crs_is_north_first(srid):
+        geom = swap_xy(geom)
+    return f"{spatial_rel}({geometry_field},{geom.wkt})"
+
+
+def _normalise_spatial_rel(spatial_rel: str | None) -> str:
+    if spatial_rel is None:
+        spatial_rel = "INTERSECTS"
+    spatial_rel = spatial_rel.upper()
+    if spatial_rel not in VALID_SPATIAL_RELATIONSHIPS:
+        raise ValueError(f"Invalid spatial_rel parameter supplied: {spatial_rel}")
+    return spatial_rel
+
+
+def _combine_cql(spatial_filter: str, cql_filter: str | None) -> str:
+    if cql_filter is None or cql_filter == "":
+        return spatial_filter
+    return f"{spatial_filter} AND {cql_filter}"
+
+
+def _gdf_to_native_crs(gdf: "gpd.GeoDataFrame", srid: int) -> "gpd.GeoDataFrame":
+    if gdf.crs is None:
+        gdf.set_crs(epsg=srid, inplace=True)
+    elif gdf.crs.to_epsg() != srid:
+        gdf = gdf.to_crs(epsg=srid)
+    return gdf
+
+
+def _sdf_to_native_shapely(sdf: "pd.DataFrame", srid: int):
+    """
+    Projects an SDF to the layer's native CRS and returns the union of its
+    geometries as one shapely geometry.
+    """
+    import shapely
+
+    source_wkid = getattr(sdf.spatial.sr, "latestWkid", None) or getattr(
+        sdf.spatial.sr, "wkid", None
+    )
+    if source_wkid != srid:
+        sdf = project_sdf(sdf, target_wkid=srid)
+    geoms = [g.as_shapely for g in sdf[sdf.spatial.name] if g is not None]
+    return shapely.union_all(geoms)
+
+
 def bbox_gdf_into_cql_filter(
     gdf: "gpd.GeoDataFrame", geometry_field: str, srid: int, cql_filter: str = None
 ):
     """
     Constructs a CQL filter string with a bounding box from a GeoDataFrame.
 
+    The bounding box is computed in the layer's native CRS (`srid`) and written
+    in that CRS's EPSG axis order.
+
     Parameters:
         gdf (gpd.GeoDataFrame): The GeoDataFrame containing only Polygon or MultiPolygon geometries.
         geometry_field (str): The name of the geometry field in the target database or service.
-        srid (int): The spatial reference identifier (SRID) to use for the bounding box.
+        srid (int): The EPSG code of the layer's native CRS.
         cql_filter (str, optional): An existing CQL filter string to combine with the bbox.
 
     Returns:
@@ -751,17 +860,9 @@ def bbox_gdf_into_cql_filter(
 
     if not all(gdf.geometry.type.isin(["Polygon", "MultiPolygon"])):
         raise ValueError("gdf must contain only Polygon or MultiPolygon geometries.")
-    if gdf.crs is None:
-        gdf.set_crs(epsg=srid, inplace=True)
-    elif gdf.crs.to_epsg() != srid:
-        gdf = gdf.to_crs(epsg=srid)
-    minX, minY, maxX, maxY = gdf.total_bounds
-    bbox = f"bbox({geometry_field},{minY},{minX},{maxY},{maxX})"
-    if cql_filter is None or cql_filter == "":
-        cql_filter = bbox
-    elif cql_filter > "":
-        cql_filter = f"{bbox} AND {cql_filter}"
-    return cql_filter
+    gdf = _gdf_to_native_crs(gdf, srid)
+    bbox = _cql_bbox(gdf.total_bounds, geometry_field, srid)
+    return _combine_cql(bbox, cql_filter)
 
 
 def geom_gdf_into_cql_filter(
@@ -774,10 +875,13 @@ def geom_gdf_into_cql_filter(
     """
     Constructs a CQL filter string with a geometry filter from a GeoDataFrame.
 
+    The geometry is projected to the layer's native CRS (`srid`) and written as
+    WKT in that CRS's EPSG axis order.
+
     Parameters:
         gdf (gpd.GeoDataFrame): The GeoDataFrame containing only Polygon geometries.
         geometry_field (str): The name of the geometry field in the target database or service.
-        srid (int): The spatial reference identifier (SRID) to use for the geometry.
+        srid (int): The EPSG code of the layer's native CRS.
         spatial_rel (str, optional): The spatial relationship (e.g., 'INTERSECTS', 'WITHIN'). Defaults to 'INTERSECTS'.
         cql_filter (str, optional): An existing CQL filter string to combine with the geometry filter.
 
@@ -785,45 +889,16 @@ def geom_gdf_into_cql_filter(
         str: The constructed CQL filter string.
 
     Raises:
-        ValueError: If the spatial relationship is invalid or the GeoDataFrame contains non-polygon geometries.
+        ValueError: If the spatial relationship is invalid, the union is empty, or it has more than 999 vertices.
     """
 
-    if spatial_rel is None:
-        spatial_rel = "INTERSECTS"
-    spatial_rel = spatial_rel.upper()
-    if spatial_rel not in VALID_SPATIAL_RELATIONSHIPS:
-        raise ValueError(f"Invalid spatial_rel parameter supplied: {spatial_rel}")
+    spatial_rel = _normalise_spatial_rel(spatial_rel)
+    gdf = _gdf_to_native_crs(gdf, srid)
+    spatial_filter = _cql_spatial_filter(
+        gdf.union_all(), geometry_field, srid, spatial_rel
+    )
+    return _combine_cql(spatial_filter, cql_filter)
 
-    # convert crs to EPSG:4326 if not already
-    if gdf.crs is None:
-        gdf.set_crs(epsg=srid, inplace=True)
-    elif gdf.crs.to_epsg() != srid:
-        gdf = gdf.to_crs(epsg=srid)
-
-    # Union all geometries into a single geometry
-    single_geometry = gdf.union_all()
-    if single_geometry.is_empty:
-        raise ValueError("Resulting geometry is empty after union.")
-
-    number_of_vertices = count_vertices(single_geometry)
-    logger.debug(f"Vertex count of filter_geometry: {number_of_vertices}")
-    if number_of_vertices > 999:
-        raise ValueError(f"The filter_geometry has too many vertices for the API to process ({number_of_vertices}). Please reduce below 1000 or use bbox_geometry and filter the result locally afterwards.")
-
-    # wkt coordinate x,y pairs need to be reversed
-    # Pattern to match coordinate pairs
-    pattern = r"(-?\d+\.\d+)\s+(-?\d+\.\d+)"
-    # Swap each (x y) to (y x)
-    reversed_wkt = re.sub(pattern, r"\2 \1", single_geometry.wkt)
-
-    spatial_filter = f"{spatial_rel}({geometry_field},{reversed_wkt})"
-
-    if cql_filter is None or cql_filter == "":
-        cql_filter = spatial_filter
-    elif cql_filter > "":
-        cql_filter = f"{spatial_filter} AND {cql_filter}"
-
-    return cql_filter
 
 def bbox_sdf_into_cql_filter(
     sdf: "pd.DataFrame", geometry_field: str, srid: int, cql_filter: str = None
@@ -831,27 +906,23 @@ def bbox_sdf_into_cql_filter(
     """
     Constructs a CQL filter string with a bounding box from a Spatially Enabled DataFrame (SDF).
 
+    The bounding box is computed in the layer's native CRS (`srid`) and written
+    in that CRS's EPSG axis order.
+
     Parameters:
         sdf (pd.DataFrame): The spatially enabled dataframe.
         geometry_field (str): The name of the geometry field in the target database or service.
-        srid (int): The spatial reference identifier (SRID) to use for the bounding box.
+        srid (int): The EPSG code of the layer's native CRS.
         cql_filter (str, optional): An existing CQL filter string to combine with the bbox.
 
     Returns:
         str: The constructed CQL filter string.
     """
 
-    if sdf.spatial.sr.wkid != srid:
-        sdf = project_sdf(sdf, target_wkid=4326)
-    minX, minY, maxX, maxY = sdf.spatial.full_extent
-    bbox = f"bbox({geometry_field},{minY},{minX},{maxY},{maxX})"
-    if cql_filter is None or cql_filter == "":
-        cql_filter = bbox
-    elif cql_filter > "":
-        cql_filter = f"{bbox} AND {cql_filter}"
-
+    geom = _sdf_to_native_shapely(sdf, srid)
+    bbox = _cql_bbox(geom.bounds, geometry_field, srid)
+    cql_filter = _combine_cql(bbox, cql_filter)
     logger.debug(f"Constructed bbox CQL filter from sdf: {cql_filter}")
-
     return cql_filter
 
 
@@ -865,10 +936,13 @@ def geom_sdf_into_cql_filter(
     """
     Constructs a CQL filter string with a geometry filter from a Spatially Enabled DataFrame (SDF).
 
+    The geometry is projected to the layer's native CRS (`srid`) and written as
+    WKT in that CRS's EPSG axis order.
+
     Parameters:
         sdf (pd.DataFrame): The spatially enabled dataframe.
         geometry_field (str): The name of the geometry field in the target database or service.
-        srid (int): The spatial reference identifier (SRID) to use for the geometry.
+        srid (int): The EPSG code of the layer's native CRS.
         spatial_rel (str, optional): The spatial relationship (e.g., 'INTERSECTS', 'WITHIN'). Defaults to 'INTERSECTS'.
         cql_filter (str, optional): An existing CQL filter string to combine with the geometry filter.
 
@@ -876,39 +950,13 @@ def geom_sdf_into_cql_filter(
         str: The constructed CQL filter string.
 
     Raises:
-        ValueError: If the spatial relationship is invalid.
+        ValueError: If the spatial relationship is invalid, the union is empty, or it has more than 999 vertices.
     """
 
-    if spatial_rel is None:
-        spatial_rel = "INTERSECTS"
-    spatial_rel = spatial_rel.upper()
-    if spatial_rel not in VALID_SPATIAL_RELATIONSHIPS:
-        raise ValueError(f"Invalid spatial_rel parameter supplied: {spatial_rel}")
-
-    if sdf.spatial.sr.wkid != srid:
-        sdf = project_sdf(sdf, target_wkid=4326)
-
-    geom = sdf_to_single_geometry(sdf)
-
-    number_of_vertices = count_vertices(geom)
-    logger.debug(f"Vertex count of filter_geometry: {number_of_vertices}")
-    if number_of_vertices > 999:
-        raise ValueError(f"The filter_geometry has too many vertices for the API to process ({number_of_vertices}). Please reduce below 1000 or use bbox_geometry and filter the result locally afterwards.")
-
-    # wkt coordinate x,y pairs need to be reversed
-    # Pattern to match coordinate pairs
-    pattern = r"(-?\d+\.\d+)\s+(-?\d+\.\d+)"
-    # Swap each (x y) to (y x)
-    reversed_wkt = re.sub(pattern, r"\2 \1", geom.WKT)
-
-    spatial_filter = f"{spatial_rel}({geometry_field},{reversed_wkt})"
-
-    if cql_filter is None or cql_filter == "":
-        cql_filter = spatial_filter
-    elif cql_filter > "":
-        cql_filter = f"{spatial_filter} AND {cql_filter}"
-
-    return cql_filter
+    spatial_rel = _normalise_spatial_rel(spatial_rel)
+    geom = _sdf_to_native_shapely(sdf, srid)
+    spatial_filter = _cql_spatial_filter(geom, geometry_field, srid, spatial_rel)
+    return _combine_cql(spatial_filter, cql_filter)
 
 
 def count_vertices(geom) -> int:
@@ -918,17 +966,15 @@ def count_vertices(geom) -> int:
 
     logger.debug(f"Count geom, geom type is: {type(geom)}")
 
-    from .gis import has_geopandas
+    from shapely import count_coordinates
+    from shapely.geometry.base import BaseGeometry
 
+    if isinstance(geom, BaseGeometry):
+        return count_coordinates(geom)
     if arcgis_available():
-        from arcgis.geometry import Geometry 
+        from arcgis.geometry import Geometry
         if isinstance(geom, Geometry):
-            return geom.point_count 
-    if has_geopandas:
-        from shapely import count_coordinates
-        from shapely.geometry.base import BaseGeometry
-        if isinstance(geom, BaseGeometry):
-            return count_coordinates(geom)
+            return geom.point_count
 
     raise TypeError('Unable to count vertices of unknown geometry')
 
