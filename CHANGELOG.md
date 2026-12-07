@@ -35,6 +35,9 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - When arcgis is installed but cannot be imported (arcgis 2.4.x with pandas 3.1 or later), `.sdf` and the other arcgis paths now raise an `ImportError` that explains the pandas<3.1 requirement and how to fix it, instead of a confusing error from deep inside arcgis. `kapipy.gis.has_arcgis` is `True` only when `arcgis.features.GeoAccessor` imports, and is checked on first use rather than at `import kapipy` (finding 44).
 - The package declares its build backend (setuptools) in a `[build-system]` table instead of relying on the fallback (finding 45).
 - Crop layers: fetching the crop features of a crop layer no longer fails with `AttributeError` on the undefined `features_url`. Looking up a crop layer or crop feature by name with `[...]` no longer fails with `AttributeError` on the undefined `find`. `CropFeature` objects now carry the session (finding 4).
+- A changeset `query()` with both `from_time` and `to_time` now sends the `viewparams` time window. Before, the window was dropped whenever `to_time` was given (finding 5).
+- `TableItem.query()` now records the downloaded feature count as `total_features` in the audit record, instead of an empty string (finding 6).
+- `query()` with `result_record_count` no longer returns more features than requested when the count is not a multiple of the page size (finding 18).
 
 ### Security
 
