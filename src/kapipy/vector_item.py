@@ -90,8 +90,9 @@ class VectorItem(BaseItem):
                     f"No audit manager record found for item with id: {self.id}. Returning all data."
                 )
                 is_changeset_request = False
-            elif to_time is None:
-                to_time = datetime.utcnow().isoformat()
+            else:
+                if to_time is None:
+                    to_time = datetime.utcnow().isoformat()
                 logger.debug(
                     f"Fetching changeset time filter from {from_time} to {to_time} for item with id: {self.id}"
                 )
