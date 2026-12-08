@@ -5,7 +5,7 @@ All notable changes to kapipy are recorded in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Changes to internal modules are listed under **Changed** and tagged "(internal)".
 
-## Unreleased
+## [0.4.3] - 2026-12-08
 
 ### Added
 
