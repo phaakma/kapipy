@@ -1,8 +1,7 @@
 import pytest
 from kapipy.vector_item import VectorItem
-from kapipy.data_classes import FieldDef, Service
 
-from dacite import from_dict, Config
+from dacite import from_dict
 from sample_api_data import LAYER_JSON
 
 
@@ -36,7 +35,7 @@ def test_initialization_missing_required():
     }
     from dacite.core import MissingValueError
     with pytest.raises(MissingValueError):
-        item = from_dict(
+        from_dict(
                 data_class=VectorItem, data=data
             )
 

@@ -1,0 +1,66 @@
+# Nightly live tests (ticket 011): the tests marked `live`, against the real
+# Koordinates API, with the LINZ_API_KEY secret.
+#
+# Never run on pull requests and never a required check, so it cannot block a
+# merge. A failure opens (or comments on) a "Nightly live tests failing" issue.
+#
+# Scheduled runs test `develop`. GitHub runs schedules only from the default
+# branch (main), so the schedule starts once this file reaches main. A push
+# that changes this file runs it once on that branch.
+
+name: Nightly live tests
+
+on:
+  schedule:
+    - cron: "17 14 * * *" # 14:17 UTC, early morning in New Zealand
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/nightly-live.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'develop' || github.ref }}
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: uv sync --locked --extra geopandas
+
+      - name: Live tests
+        env:
+          LINZ_API_KEY: ${{ secrets.LINZ_API_KEY }}
+        run: uv run --no-sync pytest -m live --run-live
+
+  report:
+    needs: live
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/actions
+
+      - uses: ./.github/actions/report-failure
+        with:
+          title: Nightly live tests failing
+          body: >-
+            The nightly live tests failed. Either the Koordinates API changed
+            behaviour, the LINZ_API_KEY secret expired, or develop broke a live
+            path. Close this issue once a run passes.

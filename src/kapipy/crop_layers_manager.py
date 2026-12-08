@@ -98,7 +98,7 @@ class CropFeature:
         """
 
         if not has_geopandas:
-            raise ValueError(f"Geopandas is not installed")
+            raise ValueError("Geopandas is not installed")
 
         logger.debug(self.geometry)
 

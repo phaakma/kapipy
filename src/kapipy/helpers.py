@@ -36,7 +36,7 @@ def apply_changes(changes_sdf, target_fc, id_field):
     import arcpy
 
     if changes_sdf.empty:
-        logger.info(f"No changes were returned.")
+        logger.info("No changes were returned.")
         return
 
     if not arcpy.Exists(target_fc):
@@ -88,12 +88,9 @@ def apply_changes(changes_sdf, target_fc, id_field):
         source_fields = [f for f in source_fields if f.lower() not in exclude_fields]
         target_fields = [f for f in target_fields if f.lower() not in exclude_fields]
 
-        # Identify date and text fields
+        # Identify date fields
         date_fields = [
             f.name.lower() for f in target_desc.get("fields") if f.type == "Date"
-        ]
-        text_fields = [
-            f.name.lower() for f in target_desc.get("fields") if f.type == "String"
         ]
 
         # Store rows to be updated in a dictionary keyed by the record id

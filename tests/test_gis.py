@@ -1,7 +1,6 @@
-from unittest.mock import patch, Mock
+from unittest.mock import Mock
 import pytest
 from kapipy.gis import GISK
-from kapipy.custom_errors import ServerError, BadRequest
 from kapipy.content_manager import ContentManager
 from kapipy.audit_manager import AuditManager
 

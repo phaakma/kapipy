@@ -123,7 +123,7 @@ class WFSResponse:
         """
 
         if not has_geopandas:
-            raise ValueError(f"Geopandas is not installed")
+            raise ValueError("Geopandas is not installed")
 
         if self._gdf is None:
             if self.json is not None:

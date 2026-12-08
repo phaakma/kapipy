@@ -78,7 +78,7 @@ def copy_feature_class(source_fgb, source_fc, target_db, target_fc):
     enable_editor_tracking(tgt)
     arcpy.management.TruncateTable(tgt)
     # This append copies fields that match and ignores those that don't
-    arcpy.management.Append(src, fc, schema_type="NO_TEST")
+    arcpy.management.Append(src, tgt, schema_type="NO_TEST")
 
 def enable_editor_tracking(fc):
     """Enable editor tracking on a feature class or table."""
@@ -113,7 +113,7 @@ def ensure_target_db_exists(target_db):
         out_name = t.stem
         t.parent.mkdir(parents=True, exist_ok=True)
         arcpy.management.CreateFileGDB(out_folder_path, out_name)
-        logger.info(f"Target file geodatabase created.")
+        logger.info("Target file geodatabase created.")
         return True
     elif target_db.split(".").pop().lower() == "sde":
         logger.error(f"Target enterprise geodatabase does not exist: {target_db}")

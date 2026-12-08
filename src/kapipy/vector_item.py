@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from typing import List, Optional, Dict, Any, Union
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 
 from .job_result import JobResult
@@ -101,7 +101,7 @@ class VectorItem(BaseItem):
                 is_changeset_request = False
             else:
                 if to_time is None:
-                    to_time = datetime.utcnow().isoformat()
+                    to_time = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
                 logger.debug(
                     f"Fetching changeset time filter from {from_time} to {to_time} for item with id: {self.id}"
                 )
@@ -111,19 +111,19 @@ class VectorItem(BaseItem):
 
         if bbox is not None and cql_filter is not None:
             raise ValueError(
-                f"Cannot process both bbox string and cql_filter together."
+                "Cannot process both bbox string and cql_filter together."
             )
 
         if bbox is not None and (
             bbox_geometry is not None or filter_geometry is not None
         ):
             raise ValueError(
-                f"Cannot process both a bbox string and a geometry together."
+                "Cannot process both a bbox string and a geometry together."
             )
 
         if bbox_geometry is not None and filter_geometry is not None:
             raise ValueError(
-                f"Cannot process both a bbox_geometry and filter_geometry together."
+                "Cannot process both a bbox_geometry and filter_geometry together."
             )
 
         if bbox_geometry is not None:

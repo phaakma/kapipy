@@ -9,9 +9,7 @@ Date: August 2025
 """
 
 from kapipy.gis import GISK
-from kapipy.helpers import apply_changes
 import os
-import psutil
 import shutil
 import logging
 from logging.handlers import RotatingFileHandler
@@ -20,7 +18,6 @@ from pathlib import Path
 import argparse
 import yaml
 import keyring
-import re
 import arcpy
 
 def configure_logging(audit_folder):
@@ -90,7 +87,7 @@ def copy_feature_class(source_fgb, source_fc, target_db, target_fc):
     logger.info(arcpy.Exists(tgt))
 
     if not arcpy.Exists(src):
-        raise ValueError(f"Source feature class does not exist")
+        raise ValueError("Source feature class does not exist")
 
     if not arcpy.Exists(tgt):
         desc = arcpy.Describe(src)
@@ -137,7 +134,7 @@ def target_db_exists(target_db):
         out_name = t.stem
         t.parent.mkdir(parents=True, exist_ok=True)
         arcpy.management.CreateFileGDB(out_folder_path, out_name)
-        logger.info(f"Target file geodatabase created.")
+        logger.info("Target file geodatabase created.")
         return True
     elif target_db.split('.').pop().lower() == "sde":
         logger.error(f'Target enterprise geodatabase does not exist: {target_db}')
@@ -170,13 +167,13 @@ def process_exports(layers: dict, gisk, folder: str, crop_sdf):
     gisk.content.download(poll_interval=30)
 
     for job in gisk.content.jobs:
-        logger.info(f'Unzipping temp file geodatabases')
+        logger.info('Unzipping temp file geodatabases')
         unzip_fgb(file_path=job.download_file_path, folder=folder)
         os.remove(job.download_file_path)
 
     # copy everything to final target database  
     for layer in layers:
-        logger.info(f'Copying data to target database')
+        logger.info('Copying data to target database')
         temp_fgb = os.path.join(folder, layer.get("temp_fgb"))               
         target_db = layer.get("target_db")
         source_fc = layer.get("source_fc")
@@ -233,7 +230,7 @@ def main(args):
     linz.content.download_folder = audit_folder
     process_exports(layers=linz_layers, gisk=linz, folder=audit_folder, crop_sdf=crop_region.sdf)
 
-    logger.info(f"Finished processing all layers")
+    logger.info("Finished processing all layers")
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ class LazyLoader(types.ModuleType):
         Set Strict == True if the module is required
         """
         if strict:
-            if LazyLoader.check_module_exists(module_name) == False:
+            if not LazyLoader.check_module_exists(module_name):
                 raise ModuleNotFoundError(f"Required {module_name} not found.")
 
         self._module_name = "{}{}".format(
@@ -36,7 +36,7 @@ class LazyLoader(types.ModuleType):
             if res is None:
                 return False
             return True
-        except:
+        except Exception:
             return False
 
     def _load(self):

@@ -18,7 +18,7 @@ Publishing a GitHub Release by hand is the one step that sends a version to PyPI
 6. Publish the Release, and watch the workflow:
    - **guard**: the tag equals the `pyproject.toml` version, the pre-release flag matches the version, a final tag is reachable from `main`, and `CHANGELOG.md` has a `## [X.Y.Z]` section;
    - **build**: builds the sdist and wheel once;
-   - **test-wheel**: runs the test suite against the installed wheel;
+   - **test-wheel**: runs the CI matrix (`ci.yml`) on that wheel: every extra and Python version installs kapipy from it, plus `ruff check` and the docs build;
    - **pypi-publish**: publishes to PyPI through trusted publishing;
    - **deploy-docs**: deploys the docs site from the tag (final Releases only).
 7. Check https://pypi.org/p/kapipy and https://phaakma.github.io/kapipy/.

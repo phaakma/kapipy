@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Optional, Dict, Any
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 
 from .job_result import JobResult
@@ -72,7 +72,7 @@ class TableItem(BaseItem):
                 is_changeset_request = False
             else:
                 if to_time is None:
-                    to_time = datetime.utcnow().isoformat()
+                    to_time = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
                 logger.debug(
                     f"Fetching changeset time filter from {from_time} to {to_time} for item with id: {self.id}"
                 )

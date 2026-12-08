@@ -1,15 +1,9 @@
-from datetime import datetime
-import pytest
-from dacite import from_dict, Config
+from dacite import from_dict
 from kapipy.data_classes import (
     CRS,
     FieldDef,
     ExportFormat,
     VectorItemData,
-    Service,
-    Version,
-    ItemData,
-    Geotag,
 )
 from sample_api_data import LAYER_JSON
 

@@ -1,0 +1,34 @@
+name: Report a failed scheduled run
+description: >-
+  Opens an issue for a failed run, or comments on the open issue with the same
+  title, so that repeated failures do not pile up as new issues. Needs
+  `issues: write`.
+
+inputs:
+  title:
+    description: Issue title. One open issue per title.
+    required: true
+  body:
+    description: What failed and what to do about it.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TITLE: ${{ inputs.title }}
+        BODY: ${{ inputs.body }}
+      run: |
+        run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+          --search "\"$TITLE\" in:title" --json number,title \
+          --jq "map(select(.title == env.TITLE)) | .[0].number // empty")
+        if [ -n "$number" ]; then
+          gh issue comment "$number" --repo "$GITHUB_REPOSITORY" \
+            --body "Failed again ($GITHUB_EVENT_NAME on \`$GITHUB_REF_NAME\`): $run_url"
+        else
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" \
+            --body "$BODY"$'\n\n'"Run ($GITHUB_EVENT_NAME on \`$GITHUB_REF_NAME\`): $run_url"
+        fi

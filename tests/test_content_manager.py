@@ -1,8 +1,6 @@
 import pytest
 from unittest.mock import patch
-from kapipy.gis import GISK
 from kapipy.content_manager import ContentManager
-from kapipy.data_classes import BaseItem
 from kapipy.custom_errors import UnknownItemTypeError
 
 from sample_api_data import SEARCH_LAYER_JSON, LAYER_JSON

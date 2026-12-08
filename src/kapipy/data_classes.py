@@ -572,7 +572,7 @@ class BaseItem(ABC):
         if self.kind in ["vector"]:
             if bbox_geometry is not None and filter_geometry is not None:
                 raise ValueError(
-                    f"Cannot process both a bbox_geometry and filter_geometry together."
+                    "Cannot process both a bbox_geometry and filter_geometry together."
                 )
 
             out_sr = out_sr if out_sr is not None else self.data.crs.srid
@@ -732,7 +732,6 @@ class BaseItem(ABC):
         if export_format in ("geopackage", "sqlite"):
             export_format = "GeoPackage / SQLite".lower()
 
-        export_formats = self.data.export_formats
 
         for f in self.data.export_formats:
             if export_format in (f.name.lower(), f.mimetype.lower()):
