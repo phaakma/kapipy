@@ -1917,6 +1917,8 @@ source = { editable = "." }
 dependencies = [
     { name = "dacite" },
     { name = "httpx" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "numpy", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "pandas", version = "3.0.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pyproj", version = "3.7.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -1957,6 +1959,7 @@ requires-dist = [
     { name = "dacite", specifier = ">=1.9.2" },
     { name = "geopandas", marker = "extra == 'geopandas'", specifier = ">=1.0" },
     { name = "httpx", specifier = ">=0.25.0" },
+    { name = "numpy", specifier = ">=1.21" },
     { name = "pandas", specifier = ">=2.0.2" },
     { name = "pandas", marker = "extra == 'arcgis'", specifier = "<3.1" },
     { name = "pyproj", specifier = ">=3.7.0" },
