@@ -167,7 +167,8 @@ def request_export(
 
     request_datetime = datetime.now(timezone.utc).replace(tzinfo=None)
     try:
-        response = session.request("POST", export_url, json=data)
+        # Never retried: a retry could create a duplicate export job.
+        response = session.request("POST", export_url, json=data, retry=False)
     except HTTPError as e:
         err = f"Failed export request with status code: {e.status if e.status is not None else 'unknown'}"
         logger.debug(err)

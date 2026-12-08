@@ -18,6 +18,8 @@ S3_URL = "https://bucket.s3.amazonaws.example/export.zip?X-Amz-Signature=abc"
 
 def make_session(handler=None, **kwargs) -> SessionManager:
     transport = httpx.MockTransport(handler) if handler else None
+    # These tests check error mapping; retries are covered in test_retry_downloads.
+    kwargs.setdefault("max_retries", 0)
     return SessionManager(
         api_key="dummy-key",
         api_url=API_URL,

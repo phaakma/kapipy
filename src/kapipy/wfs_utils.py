@@ -4,16 +4,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Literal
-from tenacity import (
-    retry,
-    stop_after_attempt,
-    wait_exponential,
-    wait_random,
-    RetryError,
-    retry_if_exception_type,
-)
-
-from .custom_errors import HTTPError, TransportError
+from .custom_errors import HTTPError
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
@@ -55,20 +46,9 @@ def _get_kapipy_temp_file(suffix=".geojson", prefix="wfs_") -> str:
 
 
 # --- Internal helper to fetch a single page ---
-# Network errors and timeouts are retried here until B21 moves retry into the
-# session.
-@retry(
-    retry=retry_if_exception_type(TransportError),
-    stop=stop_after_attempt(3),
-    wait=wait_exponential(multiplier=1, min=2, max=10) + wait_random(0, 3),
-    reraise=True,
-)
 def _fetch_single_page_data(session: "SessionManager", url: str, params: dict) -> dict:
-    try:
-        return session.post(url, data=params, headers=WFS_REQUEST_HEADERS)
-    except TransportError as e:
-        logger.warning(f"Request failed for URL {url}: {e}")
-        raise
+    # A GetFeature POST is an idempotent read, so the session may retry it.
+    return session.post(url, data=params, headers=WFS_REQUEST_HEADERS, retry=True)
 
 
 # --- Helper for building WFS params ---
@@ -129,7 +109,7 @@ def _download_to_disk(
 
             try:
                 page_data = _fetch_single_page_data(session, url, wfs_params)
-            except (HTTPError, RetryError) as e:
+            except HTTPError as e:
                 logger.error(f"Error fetching page {pages_fetched}: {e}")
                 raise
             if not page_data or not isinstance(page_data, dict):
@@ -189,7 +169,7 @@ def _download_to_memory(
 
         try:
             page_data = _fetch_single_page_data(session, url, wfs_params)
-        except (HTTPError, RetryError) as e:
+        except HTTPError as e:
             logger.error(f"Error fetching page {pages_fetched}: {e}")
             raise
 

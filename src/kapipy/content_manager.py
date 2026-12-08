@@ -25,6 +25,7 @@ from .conversion import (
 from .custom_errors import (
     BadRequest,
     ServerError,
+    ExportError,
     UnknownItemTypeError,
 )
 
@@ -145,6 +146,10 @@ class ContentManager:
 
         Returns:
             list[JobResult]: The list of job result objects after download.
+
+        Raises:
+            ExportError: After every job has been tried, if any failed. Each
+                failed job keeps its exception in `download_error`.
         """
 
         if folder is None and self.download_folder is None:
@@ -162,19 +167,35 @@ class ContentManager:
             pending_jobs = [job for job in jobs if not job.downloaded]
         logger.info(f"Number of jobs to download: {len(pending_jobs)}")
 
+        failed_jobs = []
         while pending_jobs:
             logger.info("Polling export jobs...")
 
             for job in pending_jobs[:]:  # iterate over a copy
-                job_status = job.status
-
-                if job_status.state != "processing":
+                try:
+                    job_status = job.status
+                    if job_status.state == "processing":
+                        logger.info(job)
+                        continue
                     job.download(folder=folder)
-                    pending_jobs.remove(job)
-                else:
-                    logger.info(job)
+                    job.download_error = None
+                except Exception as e:
+                    # Carry on with the other jobs; report every failure at the end.
+                    logger.error(f"Download of job {job.id} failed: {e}")
+                    job.download_error = e
+                    failed_jobs.append(job)
+                pending_jobs.remove(job)
             logger.info(f"{len(pending_jobs)} jobs remaining...")
-            time.sleep(poll_interval)
+            if pending_jobs:
+                time.sleep(poll_interval)
+
+        if failed_jobs:
+            details = "; ".join(
+                f"job {job.id} ({job.name}): {job.download_error}" for job in failed_jobs
+            )
+            raise ExportError(
+                f"{len(failed_jobs)} of {len(jobs)} export downloads failed: {details}"
+            )
 
         logger.info("All jobs completed and downloaded.")
         return jobs

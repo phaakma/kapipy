@@ -146,6 +146,7 @@ class GISK:
         *,
         timeout: "httpx.Timeout | float | None" = None,
         transport: "httpx.BaseTransport | None" = None,
+        max_retries: int = 3,
     ) -> None:
         """
         Initializes the GISK instance with the base URL, API version, and API key.
@@ -159,6 +160,10 @@ class GISK:
                 `httpx.Timeout(connect=15, read=90, write=30, pool=10)`.
             transport (httpx.BaseTransport, optional): A transport for the HTTP
                 client, for example `httpx.MockTransport` in tests.
+            max_retries (int, optional): How many times an idempotent read (a
+                GET or a WFS GetFeature POST) is retried after a network
+                error, a timeout, or a 429, 502, 503 or 504 response. Defaults
+                to 3; 0 turns retries off. Export requests are never retried.
 
         Raises:
             ValueError: If the portal name is not recognized or if api_key is not provided.
@@ -188,6 +193,7 @@ class GISK:
             wfs_url=self._wfs_url,
             timeout=timeout,
             transport=transport,
+            max_retries=max_retries,
             )
         logger.debug(f"GISK initialized with URL: {self.url}")
         
