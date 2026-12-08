@@ -1,16 +1,15 @@
-import copy
 from dataclasses import dataclass, field
-from typing import List, Optional, Dict, Any, Union
-from dacite import from_dict, Config
+from typing import TYPE_CHECKING, Any
+from dacite import from_dict
 import logging
 
-from .conversion import (
-    geojson_to_gdf,
-    geojson_to_sdf,
-    json_to_df,
-)
-
 from .gis import _has_geopandas, require_arcgis
+
+if TYPE_CHECKING:
+    import geopandas as gpd
+    import pandas as pd
+
+    from .session_manager import SessionManager
 
 logger = logging.getLogger(__name__)
 
@@ -75,11 +74,9 @@ class CropFeature:
         logger.debug(self.geometry)
 
         if self._sdf is None:
-            self._sdf = geojson_to_sdf(
-                [self.geojson],
-                out_sr=4326,
-                geometry_type=self.geometry.get("type")
-            )
+            from .backends._registry import get_backend
+
+            self._sdf = get_backend("arcgis").from_feature_table(self._feature_table())
         return self._sdf
 
     @property
@@ -103,10 +100,26 @@ class CropFeature:
         logger.debug(self.geometry)
 
         if self._gdf is None:
-            self._gdf = geojson_to_gdf(
-                [self.geojson], out_sr=4326,
-            )
+            from .backends._registry import get_backend
+
+            self._gdf = get_backend("geopandas").from_feature_table(self._feature_table())
         return self._gdf
+
+    def _feature_table(self):
+        """This feature as a one-row feature table in WGS84."""
+        from shapely.geometry import shape
+
+        from .backends import FeatureTable
+
+        return FeatureTable(
+            {
+                "id": ("integer", [self.id]),
+                "name": ("string", [self.name]),
+                "url": ("string", [self.url]),
+            },
+            geometry=[shape(self.geometry) if self.geometry else None],
+            epsg=4326,
+        )
 
     def __repr__(self):
         return f"<CropFeature id={self.id} name={self.name} url={self.url}>"

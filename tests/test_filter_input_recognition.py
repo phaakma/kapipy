@@ -12,7 +12,7 @@ import respx
 from dacite import from_dict
 from shapely.geometry import shape
 
-from kapipy.conversion import get_data_type, sdf_to_single_geometry
+from kapipy._geometry import is_geojson_geometry, read_filter, union
 from kapipy.gis import GISK
 from kapipy.vector_item import VectorItem
 from sample_api_data import LAYER_JSON
@@ -104,21 +104,62 @@ def test_export_geojson_dict_filter_is_sent():
         assert shape(extent).equals(shape(GEOJSON_POLYGON))
 
 
-def test_get_data_type_geojson_dict():
-    assert get_data_type(GEOJSON_POLYGON) == "geojson"
-    assert get_data_type({"type": "Feature"}) == "unknown"
+def test_geojson_geometry_dict_is_recognised():
+    assert is_geojson_geometry(GEOJSON_POLYGON)
+    assert not is_geojson_geometry({"type": "Feature"})
+
+
+def test_geojson_dict_is_core_native_only_where_allowed():
+    """Recognition order: backends, then core-native (a GeoJSON dict, export only), then TypeError."""
+    geoms, crs = read_filter(GEOJSON_POLYGON, "filter_geometry", "x", geojson_crs=4326)
+    assert crs == 4326
+    assert geoms[0].equals(shape(GEOJSON_POLYGON))
+    with pytest.raises(TypeError, match="filter_geometry"):
+        read_filter(GEOJSON_POLYGON, "filter_geometry", "x")
+
+
+def test_registered_backend_is_tried_before_core_native():
+    """A registered backend that claims an object reads it, ahead of the core-native step."""
+    from shapely.geometry import box
+
+    from kapipy.backends import register, unregister
+
+    class Claims:
+        name = "claims-geojson"
+        dtypes = {}
+
+        def is_available(self):
+            return True
+
+        def from_feature_table(self, ft):
+            raise NotImplementedError
+
+        def is_native(self, obj):
+            return isinstance(obj, dict)
+
+        def read_filter_geometry(self, obj):
+            return [box(0, 0, 1, 1)], 2193
+
+    register(Claims(), priority=-1)
+    try:
+        geoms, crs = read_filter(GEOJSON_POLYGON, "filter_geometry", "x", geojson_crs=4326)
+    finally:
+        unregister("claims-geojson")
+    assert crs == 2193
+    assert geoms[0].equals(box(0, 0, 1, 1))
 
 
 @pytest.mark.backend("arcgis")
 def test_plain_dataframe_is_not_sdf():
     """Finding 10: with arcgis installed, a DataFrame without geometry is not an SEDF."""
     df = pd.DataFrame({"id": [1, 2], "name": ["a", "b"]})
-    assert get_data_type(df) == "unknown"
+    with pytest.raises(TypeError, match="filter_geometry"):
+        read_filter(df, "filter_geometry", "x")
 
 
 @pytest.mark.backend("arcgis")
 @pytest.mark.parametrize("index", [[7, 3], [1, 0]])
-def test_sdf_to_single_geometry_permuted_index(index):
+def test_sdf_union_permuted_index(index):
     """Finding 15: the union uses positions, not index labels."""
     from arcgis.geometry import Polygon
 
@@ -127,8 +168,8 @@ def test_sdf_to_single_geometry_permuted_index(index):
     right = Polygon({"rings": [[[10, 0], [10, 10], [20, 10], [20, 0], [10, 0]]], "spatialReference": sr})
     sdf = pd.DataFrame({"id": [1, 2], "SHAPE": [left, right]}, index=index)
     sdf.spatial.set_geometry("SHAPE")
-    assert get_data_type(sdf) == "sdf"
 
-    geom = sdf_to_single_geometry(sdf)
+    geoms, crs = read_filter(sdf, "filter_geometry", "x")
 
-    assert geom.area == pytest.approx(200)
+    assert crs == 2193
+    assert union(geoms).area == pytest.approx(200)

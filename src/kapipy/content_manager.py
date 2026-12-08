@@ -6,25 +6,23 @@ of a GISK instance.
 from urllib.parse import urljoin
 import logging
 import time
-from dataclasses import dataclass, field
-from typing import List, Optional, Any, Union
-from dacite import from_dict, Config
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, List, Optional
+from dacite import from_dict
 import copy
 
 # from .data_classes import BaseItem
-from .export import validate_export_params, request_export
 from .vector_item import VectorItem
 from .table_item import TableItem
-from .job_result import JobResult
-from .conversion import (
-    get_data_type,
-    sdf_to_single_polygon_geojson,
-    gdf_to_single_polygon_geojson,
-)
+
+if TYPE_CHECKING:
+    from .audit_manager import AuditManager
+    from .crop_layers_manager import CropLayersManager
+    from .job_result import JobResult
+    from .session_manager import SessionManager
 
 from .custom_errors import (
     BadRequest,
-    ServerError,
     ExportError,
     UnknownItemTypeError,
 )
@@ -129,11 +127,11 @@ class ContentManager:
 
     def download(
         self,
-        jobs: list["JobResults"] = None,
+        jobs: list["JobResult"] = None,
         folder: str = None,
         poll_interval: int = 10,
         force_all: bool = False,
-    ) -> list["JobResults"]:
+    ) -> list["JobResult"]:
         """
         Downloads all exports from a list of jobs.
         Polls the jobs until they are finished. As soon as it encounters a finished job,
