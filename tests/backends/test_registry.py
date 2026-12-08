@@ -170,3 +170,14 @@ def test_import_kapipy_checks_no_backend():
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.split() == ["False", "False"]
+
+
+def test_gdf_without_geopandas_still_raises_value_error(monkeypatch):
+    from kapipy.wfs_response import WFSResponse
+
+    backend = _registry._registry["geopandas"].backend
+    monkeypatch.setattr(backend._status, "_status", "not installed")
+    response = WFSResponse({"type": "FeatureCollection", "features": []}, None)
+    with pytest.raises(ValueError, match="'geopandas' backend is unavailable") as info:
+        response.gdf
+    assert isinstance(info.value, (BackendUnavailable, ImportError))

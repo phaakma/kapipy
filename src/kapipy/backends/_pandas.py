@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+from datetime import datetime, timezone
 from typing import Any
+
+import numpy as np
 
 from ._feature_table import FeatureTable
 
@@ -33,17 +36,34 @@ def attribute_frame(ft: FeatureTable, dtypes=DTYPES):
         values = list(column.values)
         logical = column.logical_type
         if logical == "date":
-            series = pd.Series(pd.to_datetime(values)).astype(dtypes["date"])
+            series = pd.Series(_datetime64_us(values)).astype(dtypes["date"])
         elif logical == "datetime":
             aware = any(v is not None and v.tzinfo is not None for v in values)
+            series = pd.Series(_datetime64_us(values))
             if aware:
-                series = pd.Series(pd.to_datetime(values, utc=True)).astype(dtypes["datetime"])
+                series = series.dt.tz_localize("UTC").astype(dtypes["datetime"])
             else:
-                series = pd.Series(pd.to_datetime(values)).astype(NAIVE_DATETIME)
+                series = series.astype(NAIVE_DATETIME)
         else:
             series = pd.Series(values, dtype=dtypes[logical])
         data[name] = series
     return pd.DataFrame(data, index=pd.RangeIndex(len(ft)))
+
+
+def _datetime64_us(values: list) -> np.ndarray:
+    """A ``datetime64[us]`` array, built directly so that dates outside
+    pandas 2's nanosecond range (such as 9999-12-31) do not overflow. Aware
+    values become naive UTC (the feature table has already made an aware
+    column all-UTC)."""
+    out = np.empty(len(values), dtype="datetime64[us]")
+    for row, v in enumerate(values):
+        if v is None:
+            out[row] = np.datetime64("NaT", "us")
+        else:
+            if isinstance(v, datetime) and v.tzinfo is not None:
+                v = v.astimezone(timezone.utc).replace(tzinfo=None)
+            out[row] = np.datetime64(v, "us")
+    return out
 
 
 class _Status:
