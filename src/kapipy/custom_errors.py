@@ -20,6 +20,9 @@ and a short excerpt of the response body.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+
 _BODY_EXCERPT_LENGTH = 500
 
 
@@ -128,15 +131,30 @@ class UnknownItemTypeError(KapipyError):
         return self.message
 
 
-def _parse_retry_after(value: str | None) -> float | None:
-    """Return a Retry-After header given in seconds as a float, else None."""
+def _parse_retry_after(value: str | None, now: datetime | None = None) -> float | None:
+    """
+    Return a Retry-After header as seconds to wait, else None.
+
+    The header may give seconds or an HTTP date; a date in the past gives 0.
+    """
 
     if value is None:
         return None
+    value = value.strip()
     try:
-        return float(value)
+        return max(0.0, float(value))
     except ValueError:
+        pass
+    try:
+        when = parsedate_to_datetime(value)
+    except (TypeError, ValueError, IndexError):
         return None
+    if when is None:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    return max(0.0, (when - now).total_seconds())
 
 
 def _error_for_response(response) -> HTTPError:
@@ -170,4 +188,8 @@ def _error_for_response(response) -> HTTPError:
     if status == 429:
         retry_after = _parse_retry_after(response.headers.get("Retry-After"))
         return RateLimited(message, retry_after=retry_after, **details)
-    return ServerError(message, **details)
+    error = ServerError(message, **details)
+    if status in (502, 503, 504):
+        # Read by the session's retry loop, which honours it as for a 429.
+        error.retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+    return error

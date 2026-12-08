@@ -8,13 +8,19 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from typing import Iterator
+import random
+import time
+from typing import Callable, Iterator
 from urllib.parse import urlsplit
 
 import httpx
 
 from .__version__ import __version__
-from .custom_errors import TransportError, _error_for_response
+from .custom_errors import (
+    HTTPError,
+    TransportError,
+    _error_for_response,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +28,15 @@ DEFAULT_TIMEOUT = httpx.Timeout(connect=15, read=90, write=30, pool=10)
 USER_AGENT = f"kapipy/{__version__} httpx/{httpx.__version__}"
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
+
+DEFAULT_MAX_RETRIES = 3
+# Backoff before retry n (0-based) is min(_BACKOFF_CAP, _BACKOFF_BASE * 2**n)
+# plus up to _BACKOFF_BASE seconds of random jitter.
+_BACKOFF_BASE = 1.0
+_BACKOFF_CAP = 30.0
+# A Retry-After longer than this raises RateLimited instead of waiting.
+RETRY_AFTER_CAP = 60.0
+_RETRY_STATUSES = frozenset({429, 502, 503, 504})
 
 
 def _origin(scheme: str, host: str, port: int | None) -> tuple[str, str, int | None]:
@@ -68,6 +83,8 @@ class SessionManager:
         *,
         timeout: httpx.Timeout | float | None = None,
         transport: httpx.BaseTransport | None = None,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        sleep: Callable[[float], None] = time.sleep,
     ):
         """
         Initializes the SessionManager with API credentials and endpoint URLs.
@@ -81,7 +98,16 @@ class SessionManager:
                 Defaults to connect 15 s, read 90 s, write 30 s, pool 10 s.
             transport (httpx.BaseTransport, optional): A transport for the
                 client, for example `httpx.MockTransport` in tests.
+            max_retries (int, optional): How many times an idempotent read is
+                retried after a network error, a timeout, or a 429, 502, 503
+                or 504 response. Defaults to 3; 0 turns retries off.
+            sleep (callable, optional): The function used to wait between
+                attempts. Tests pass a fake to avoid real waits.
         """
+        if max_retries < 0:
+            raise ValueError("max_retries must be 0 or more.")
+        self.max_retries = max_retries
+        self._sleep = sleep
         self.api_key = api_key
         self.api_url = api_url
         self.service_url = service_url
@@ -111,13 +137,19 @@ class SessionManager:
             self._client.close()
             self._client = None
 
-    def request(self, method: str, url: str, **kwargs) -> httpx.Response:
+    def request(
+        self, method: str, url: str, *, retry: bool | None = None, **kwargs
+    ) -> httpx.Response:
         """
         Send a request and return the response.
 
         Parameters:
             method (str): The HTTP method.
             url (str): The URL.
+            retry (bool, optional): Whether the request is an idempotent read
+                that may be retried. Defaults to True for GET and False for
+                every other method. Pass True for a WFS GetFeature POST; never
+                for a request that creates something, such as an export.
             **kwargs: Passed to `httpx.Client.request`.
 
         Returns:
@@ -125,34 +157,102 @@ class SessionManager:
 
         Raises:
             HTTPError: The subclass matching the error status.
+            RateLimited: On a 429 whose Retry-After exceeds 60 s, at once.
+                A 502-504 with such a Retry-After raises ServerError at once.
             TransportError: If no response was received.
         """
 
-        logger.debug(f"{method} {url}")
-        try:
-            response = self.client.request(method, url, **kwargs)
-        except httpx.TransportError as exc:
-            raise self._transport_error(exc, url) from exc
-        self._raise_for_status(response)
-        return response
+        def attempt() -> httpx.Response:
+            logger.debug(f"{method} {url}")
+            try:
+                response = self.client.request(method, url, **kwargs)
+            except httpx.TransportError as exc:
+                raise self._transport_error(exc, url) from exc
+            self._raise_for_status(response)
+            return response
+
+        return self._with_retries(attempt, self._should_retry(method, retry))
 
     @contextlib.contextmanager
-    def stream(self, method: str, url: str, **kwargs) -> Iterator[httpx.Response]:
+    def stream(
+        self, method: str, url: str, *, retry: bool | None = None, **kwargs
+    ) -> Iterator[httpx.Response]:
         """
         Send a request and yield the streamed response.
 
+        Retries (as for `request`) cover only getting the response; an error
+        while reading the body is raised to the caller as `TransportError`.
         Raises the same errors as `request`.
         """
 
-        logger.debug(f"{method} {url} (streamed)")
-        try:
-            with self.client.stream(method, url, **kwargs) as response:
+        def attempt() -> contextlib.AbstractContextManager:
+            logger.debug(f"{method} {url} (streamed)")
+            cm = self.client.stream(method, url, **kwargs)
+            try:
+                response = cm.__enter__()
+            except httpx.TransportError as exc:
+                raise self._transport_error(exc, url) from exc
+            try:
                 if response.is_error:
                     response.read()
                 self._raise_for_status(response)
-                yield response
+            except BaseException as exc:
+                cm.__exit__(type(exc), exc, exc.__traceback__)
+                if isinstance(exc, httpx.TransportError):
+                    raise self._transport_error(exc, url) from exc
+                raise
+            return cm, response
+
+        cm, response = self._with_retries(attempt, self._should_retry(method, retry))
+        try:
+            yield response
         except httpx.TransportError as exc:
+            cm.__exit__(type(exc), exc, exc.__traceback__)
             raise self._transport_error(exc, url) from exc
+        except BaseException as exc:
+            if not cm.__exit__(type(exc), exc, exc.__traceback__):
+                raise
+        else:
+            cm.__exit__(None, None, None)
+
+    @staticmethod
+    def _should_retry(method: str, retry: bool | None) -> bool:
+        return method.upper() == "GET" if retry is None else retry
+
+    def _with_retries(self, attempt: Callable, retry: bool):
+        """Call `attempt` until it succeeds, or until retries are used up."""
+
+        retries = self.max_retries if retry else 0
+        n = 0
+        while True:
+            try:
+                return attempt()
+            except HTTPError as exc:
+                if not self._is_retryable(exc) or n >= retries:
+                    raise
+                delay = self._delay(n, exc)
+                logger.warning(
+                    f"Retrying in {delay:.1f} s (attempt {n + 2} of {retries + 1}): {exc.message}"
+                )
+                self._sleep(delay)
+                n += 1
+
+    @staticmethod
+    def _is_retryable(exc: HTTPError) -> bool:
+        return isinstance(exc, TransportError) or exc.status in _RETRY_STATUSES
+
+    @staticmethod
+    def _delay(n: int, exc: HTTPError) -> float:
+        """Seconds to wait before retry `n`: Retry-After if given, else backoff."""
+
+        retry_after = getattr(exc, "retry_after", None)
+        if retry_after is not None:
+            if retry_after > RETRY_AFTER_CAP:
+                # Give up at once: a 429 raises RateLimited, a 502-504 its
+                # ServerError, each with retry_after set.
+                raise exc
+            return max(0.0, retry_after)
+        return min(_BACKOFF_CAP, _BACKOFF_BASE * 2**n) + random.uniform(0, _BACKOFF_BASE)
 
     def get(self, url: str, params: dict = None) -> dict:
         """

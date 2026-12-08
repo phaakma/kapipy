@@ -3,9 +3,10 @@
 import logging
 import os
 import time
-import asyncio
 from dataclasses import dataclass
 import hashlib
+
+from .custom_errors import TransportError
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +80,7 @@ class JobResult:
     Represents the result of an asynchronous export or processing job.
 
     Provides methods to poll for job completion, retrieve job status, and download results.
-    The download and download_async methods return a DownloadResult object containing
+    The download method returns a DownloadResult object containing
     detailed metadata about the downloaded file. Download metadata is also stored as
     attributes on the JobResult instance after a successful download.
 
@@ -99,6 +100,7 @@ class JobResult:
         download_completed_at (float): The timestamp when the download completed.
         download_resolved_url (str): The final resolved URL after redirects.
         download_checksum (str | None): The SHA256 checksum of the downloaded file.
+        download_error (Exception | None): Set by ContentManager.download when this job failed in a batch.
     """
 
     def __init__(
@@ -130,6 +132,7 @@ class JobResult:
         self._last_response = payload
         self._session = session
         self.download_result = None
+        self.download_error: Exception | None = None
 
 
     @property
@@ -290,23 +293,7 @@ class JobResult:
         if not os.path.exists(folder):
             os.makedirs(folder, exist_ok=True)
 
-        # One streamed GET through the session. The download URL redirects
-        # to file storage on another host; the session's auth adds the key
-        # only for the portal, and httpx drops it on a cross-host redirect.
-        with self._session.stream(
-            "GET", self.download_url, follow_redirects=True
-        ) as r, open(file_path, "wb") as f:
-            final_url = str(r.url)
-            for chunk in r.iter_bytes(chunk_size=65536):
-                f.write(chunk)
-
-        file_size_bytes = os.path.getsize(file_path)
-        checksum = None
-        try:
-            with open(file_path, "rb") as f:
-                checksum = hashlib.sha256(f.read()).hexdigest()
-        except Exception:
-            pass
+        final_url, file_size_bytes, checksum = self._fetch(file_path)
         completed_at = time.time()
 
         # Set as attributes on the JobResult instance
@@ -332,6 +319,47 @@ class JobResult:
         )
 
         return self.download_result
+
+    def _fetch(self, file_path: str) -> tuple[str, int, str]:
+        """
+        Stream the download to `file_path` and return (final URL, size, SHA-256).
+
+        One streamed GET through the session, following the redirect to file
+        storage on another host; the session's auth adds the key only for the
+        portal. The file is written to `<file_path>.part` and renamed when
+        complete, so a failed download never leaves a truncated file at
+        `file_path`. A transport error restarts the download once, from the
+        beginning.
+        """
+
+        part_path = f"{file_path}.part"
+        try:
+            for attempt in (1, 2):
+                try:
+                    return self._fetch_once(file_path, part_path)
+                except TransportError as e:
+                    if attempt == 2:
+                        raise
+                    logger.warning(
+                        f"Download of job {self._id} failed ({e.message}); restarting once."
+                    )
+        finally:
+            if os.path.exists(part_path):
+                os.remove(part_path)
+
+    def _fetch_once(self, file_path: str, part_path: str) -> tuple[str, int, str]:
+        sha256 = hashlib.sha256()
+        size = 0
+        with self._session.stream(
+            "GET", self.download_url, follow_redirects=True
+        ) as r, open(part_path, "wb") as f:
+            final_url = str(r.url)
+            for chunk in r.iter_bytes(chunk_size=65536):
+                f.write(chunk)
+                sha256.update(chunk)
+                size += len(chunk)
+        os.replace(part_path, file_path)
+        return final_url, size, sha256.hexdigest()
 
     def __repr__(self):
         return (
