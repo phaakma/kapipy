@@ -41,7 +41,13 @@ jobs:
           uv pip install --upgrade --group dev . arcgis pandas
           uv pip list | grep -Ei '^(kapipy|arcgis|pandas|numpy|shapely|pyproj) '
 
+      # Without this, a broken arcgis import (finding 44) makes kapipy treat
+      # arcgis as absent, the arcgis tests skip, and the canary passes.
+      - name: Check that arcgis imports
+        run: uv run --no-sync python -c "from arcgis.features import GeoAccessor"
+
       - name: Test
+        if: ${{ !cancelled() }}
         run: uv run --no-sync pytest
 
   report:
