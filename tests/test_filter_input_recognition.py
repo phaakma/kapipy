@@ -13,13 +13,12 @@ from dacite import from_dict
 from shapely.geometry import shape
 
 from kapipy.conversion import get_data_type, sdf_to_single_geometry
-from kapipy.gis import GISK, arcgis_available
+from kapipy.gis import GISK
 from kapipy.vector_item import VectorItem
 from sample_api_data import LAYER_JSON
 
 PORTAL = "https://example.test/"
 
-has_arcgis = arcgis_available()
 
 GEOJSON_POLYGON = {
     "type": "Polygon",
@@ -110,14 +109,14 @@ def test_get_data_type_geojson_dict():
     assert get_data_type({"type": "Feature"}) == "unknown"
 
 
-@pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
+@pytest.mark.backend("arcgis")
 def test_plain_dataframe_is_not_sdf():
     """Finding 10: with arcgis installed, a DataFrame without geometry is not an SEDF."""
     df = pd.DataFrame({"id": [1, 2], "name": ["a", "b"]})
     assert get_data_type(df) == "unknown"
 
 
-@pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
+@pytest.mark.backend("arcgis")
 @pytest.mark.parametrize("index", [[7, 3], [1, 0]])
 def test_sdf_to_single_geometry_permuted_index(index):
     """Finding 15: the union uses positions, not index labels."""

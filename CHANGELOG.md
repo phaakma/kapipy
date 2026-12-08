@@ -18,7 +18,9 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - A Deprecations page in the documentation. Each deprecation warning links to its row.
 - `query(..., overlap=timedelta(...))` on layers and tables starts an `AUDIT_MANAGER` changeset this much earlier, to allow for ingestion lag (LINZ advises a day). It is off by default, and some changes are then returned twice. It raises `ValueError` unless `from_time="AUDIT_MANAGER"`.
 - The audit table has two new columns: `window_end` (the UTC instant up to which a fetch covered changes, as timezone-aware ISO text with microseconds) and `filter_signature` (a SHA-256 of the base type name, final CQL filter and bbox; NULL for exports and capped queries). The schema version is kept in `PRAGMA user_version` (now 1), and there is an index on `(item_id, filter_signature, window_end)`.
-- `kapipy.backends` (provisional until 1.0; ADR 0002) with `FeatureTable`, its `Column` type and `LOGICAL_TYPES`. A `FeatureTable` is the neutral form of a query result that backends will convert from. It holds typed attribute columns (logical types `integer`, `float`, `string`, `boolean`, `date`, `datetime`), an optional array of shapely geometries and an EPSG code. The constructor checks column lengths, logical types and values, and normalises datetimes per column: if any value has an offset, the column becomes UTC, and naive values in it are taken to be UTC with a WARNING. Nothing in kapipy uses it yet.
+- `kapipy.backends` (provisional until 1.0; ADR 0002) with `FeatureTable`, its `Column` type and `LOGICAL_TYPES`. A `FeatureTable` is the neutral form of a query result that backends will convert from. It holds typed attribute columns (logical types `integer`, `float`, `string`, `boolean`, `date`, `datetime`), an optional array of shapely geometries and an EPSG code. The constructor checks column lengths, logical types and values, and normalises datetimes per column: if any value has an offset, the column becomes UTC, and naive values in it are taken to be UTC with a WARNING. `WFSResponse.df` and `.gdf` are built from it (B25).
+- A backend registry in `kapipy.backends` (provisional until 1.0; ticket 008): `register(backend, *, priority=None, replace=False)`, `unregister(name)`, `available()` and the `Backend` protocol. `available()` reports each backend as `"available"`, `"not installed"` or `"broken: <reason>"`; it imports each installed library, so it can take seconds with arcgis installed. The built-in backends are `"pandas"` and `"geopandas"` (`"arcgis"` follows). Nothing is imported or checked at `import kapipy`; each backend is checked on first use and the answer cached.
+- `BackendUnavailable` (in `kapipy.custom_errors`, re-exported from `kapipy.backends`), raised when `.gdf` is asked for and geopandas is not installed or fails to import. It names the backend, the reason (the import error is chained) and the fix. It subclasses `KapipyError`, `ImportError` and `ValueError`, so existing `except ValueError` handlers keep working; `ValueError` is dropped from its bases in 1.0.
 
 ### Changed
 
@@ -50,13 +52,22 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - `numpy` is declared as a dependency. kapipy imports it directly; pandas and shapely already installed it.
 - (internal) A WFS GeoJSON parser (`kapipy._wfs_geojson`) builds a `FeatureTable` from a response and the item's field definitions (B24). Portal types map to logical types (`bigint` → integer, `numeric` → float; an unknown type → string, with a WARNING). A value that cannot be read as its field's type turns the whole field into string, with a WARNING. Properties the field definitions do not list, such as a changeset's `__change__`, are kept as strings. It is not wired in yet.
 - (internal) GitHub Actions moved to versions that run on Node.js 24: `actions/checkout@v5`, `actions/setup-python@v6`, `actions/upload-artifact@v6`, `actions/download-artifact@v7` and `astral-sh/setup-uv@v7`.
+- **`.df` and `.gdf` columns are now typed from the item's fields** (finding 30; ADR 0002). Before, every type mapping was switched off. Integers (`integer` and `bigint`) are nullable `Int64`, floats `float64`, strings `string`, booleans nullable `boolean`, dates `datetime64[us]` and datetimes `datetime64[us, UTC]` when they carry an offset (`datetime64[us]` otherwise). A missing integer stays missing; it never becomes 0. A field whose values cannot be read as its type stays a `string` column, logged at WARNING. Columns follow the item's field order; a column with no values in the response is still present, as a typed column of nulls.
+- `.df` and `.gdf` are built through the pandas and geopandas backends from a `FeatureTable`, not from the GeoJSON directly. `.gdf` without geopandas raises `BackendUnavailable` (a `ValueError`, as before).
+- (internal) Characterisation pins updated for B25: the basepoints layer's empty string columns are `string` in `.df` and `.gdf` (they were untyped, all-null columns), and `.gdf` on a table is pinned as a `DataFrame`. New tests: the backend contract suite (`tests/backends/test_contract.py`, pandas and geopandas), the registry with a fake backend, the deprecated-flag warnings, and a check that `import kapipy` imports neither geopandas nor arcgis. Tests skip by backend with a `backend(name)` marker and fixture instead of the `has_*` flags.
+
+### Removed
+
+- `kapipy.conversion.get_default_output_format`, which nothing used (finding 40). kapipy never picks an output library for you: you choose it with `.df`, `.gdf` or `.sdf`.
 
 ### Deprecated
 
+- `kapipy.gis.has_arcgis` and `kapipy.gis.has_geopandas` emit a `DeprecationWarning` and will be removed in 1.0.0. Use `kapipy.backends.available()` instead.
 - `GISK.get` emits a `DeprecationWarning` and will be removed in 1.0.0. Use `GISK.content` and the item methods instead.
 
 ### Fixed
 
+- `.gdf` on a table no longer raises `CRSError` (finding 50). It returns a plain pandas `DataFrame` with the same columns and dtypes as `.df`, as geopandas does for data with no geometry. The `.gdf` type hint is `GeoDataFrame | DataFrame`.
 - (internal) `mkdocs.yml` watches `src/kapipy` instead of the Windows-only `src\kapipy`, which stopped the 0.4.3 release workflow's docs deploy on Linux. The 0.4.3 docs were deployed by hand from the tag.
 - No more `DeprecationWarning` from `datetime.utcnow()` (Python 3.12+) when querying or exporting, or from `shapely.ops.transform()` (shapely 2.2+) when reprojecting a spatially enabled DataFrame filter without arcpy. The results are unchanged.
 

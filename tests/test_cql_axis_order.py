@@ -18,9 +18,8 @@ from kapipy.conversion import (
     geom_gdf_into_cql_filter,
     geom_sdf_into_cql_filter,
 )
-from kapipy.gis import arcgis_available, has_geopandas
 
-has_arcgis = arcgis_available()
+
 
 # A whole-metre NZTM box: shapely writes these as integers, without a '.'.
 NZTM_BOX = box(1750000, 5900000, 1751000, 5901000)
@@ -40,7 +39,7 @@ def test_crs_is_north_first(srid, north_first):
 
 # --- geopandas --------------------------------------------------------------
 
-needs_geopandas = pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+needs_geopandas = pytest.mark.backend("geopandas")
 
 
 def _gdf(geom, epsg):
@@ -121,7 +120,7 @@ def test_cql_is_deterministic():
 
 # --- arcgis SEDF ------------------------------------------------------------
 
-needs_arcgis = pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
+needs_arcgis = pytest.mark.backend("arcgis")
 
 
 def _sdf(rings, wkid):

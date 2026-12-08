@@ -172,22 +172,5 @@ def signature(type_name: str, cql_filter: str | None, bbox: str | None) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _geopandas_importable():
-    try:
-        import geopandas  # noqa: F401
-    except ImportError:
-        return False
-    return True
-
-
-def _arcgis_importable():
-    # arcgis can be installed but unusable (pandas too new): treat that as absent.
-    try:
-        from arcgis.features import GeoAccessor  # noqa: F401
-    except ImportError:
-        return False
-    return True
-
-
-needs_geopandas = pytest.mark.skipif(not _geopandas_importable(), reason="geopandas not installed")
-needs_arcgis = pytest.mark.skipif(not _arcgis_importable(), reason="arcgis not installed or not importable")
+needs_geopandas = pytest.mark.backend("geopandas")
+needs_arcgis = pytest.mark.backend("arcgis")

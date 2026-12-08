@@ -16,7 +16,7 @@ from kapipy.conversion import (
     export_extent_geojson,
     geom_gdf_into_cql_filter,
 )
-from kapipy.gis import GISK, arcgis_available, has_geopandas
+from kapipy.gis import GISK
 from kapipy.vector_item import VectorItem
 from sample_api_data import LAYER_JSON
 
@@ -134,7 +134,7 @@ def test_non_polygon_extent_raises():
         export_extent_geojson({"type": "Point", "coordinates": [174.0, -41.0]})
 
 
-@pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+@pytest.mark.backend("geopandas")
 def test_gdf_bbox_extent_sent_clockwise():
     """Finding 41: the bbox_geometry extent built with shapely.box() is sent clockwise."""
     import geopandas as gpd
@@ -145,7 +145,7 @@ def test_gdf_bbox_extent_sent_clockwise():
     assert not LinearRing(exported["coordinates"][0]).is_ccw
 
 
-@pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+@pytest.mark.backend("geopandas")
 def test_gdf_multipolygon_filter_accepted():
     """Finding 14: a GeoDataFrame of MultiPolygons is accepted on the export path."""
     import geopandas as gpd
@@ -158,7 +158,7 @@ def test_gdf_multipolygon_filter_accepted():
     assert all(not ring.is_ccw for ring in exterior_rings(exported))
 
 
-@pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+@pytest.mark.backend("geopandas")
 def test_cql_filter_has_no_vertex_limit():
     """Finding 42: the vertex limit is not applied to CQL filters."""
     import geopandas as gpd
@@ -168,7 +168,7 @@ def test_cql_filter_has_no_vertex_limit():
     assert cql.startswith("INTERSECTS(shape,POLYGON")
 
 
-@pytest.mark.skipif(not arcgis_available(), reason="arcgis module not installed")
+@pytest.mark.backend("arcgis")
 def test_sdf_multipart_filter_sent_as_clockwise_multipolygon():
     """Findings 13 and 41: a two-part SEDF polygon exports as a clockwise MultiPolygon."""
     import pandas as pd
@@ -191,7 +191,7 @@ NZTM_SHELL = [[1750000, 5420000], [1750000, 5430000], [1760000, 5430000], [17600
 NZTM_HOLE = [[1752000, 5422000], [1758000, 5422000], [1758000, 5428000], [1752000, 5428000], [1752000, 5422000]]
 
 
-@pytest.mark.skipif(not arcgis_available(), reason="arcgis module not installed")
+@pytest.mark.backend("arcgis")
 @pytest.mark.parametrize("as_sdf", [True, False], ids=["sdf", "arcgis-polygon"])
 def test_reprojected_esri_polygon_keeps_hole(as_sdf):
     """A polygon with a hole in EPSG:2193 survives reprojection to the export extent."""

@@ -96,10 +96,12 @@ data = itm.query(cql_filter="name='Matamata Station'", out_sr=2193)
 Data is returned as a WFSResponse object. This has four attributes that can be used to access the data:  
 - **.json**: this provides the raw json response returned from the WFS service.  
 - **.df**: this provides a Pandas DataFrame of the data.  
-- **.gdf**: if geopandas is installed, this will return a GeoDataFrame of the data.  
+- **.gdf**: if geopandas is installed, this will return a GeoDataFrame of the data. For a table, which has no geometry, it returns a plain Pandas DataFrame.  
 - **.sdf**: if arcgis is installed, this will return a Spatially Enabled DataFrame of the data.  
 
-The attribute types of the dataframes are automatically set according to the item's field list.  
+The attribute types of the dataframes are automatically set according to the item's field list. In `.df` and `.gdf`, integers are nullable `Int64`, so a missing value stays missing rather than becoming 0.  
+
+To see which output libraries can be used in your environment, call `kapipy.backends.available()`.  
 
 ```python
 print(data.item.data.fields)

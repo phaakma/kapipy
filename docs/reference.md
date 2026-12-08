@@ -22,6 +22,14 @@
 
 ::: kapipy.job_result.JobResult  
 
+## Backends
+
+::: kapipy.backends
+
+::: kapipy.backends.Backend
+
+::: kapipy.backends.FeatureTable
+
 ## Custom Errors  
 
 ::: kapipy.custom_errors  

@@ -1,13 +1,19 @@
 import logging
 import json
 
-from .conversion import (
-    geojson_to_gdf,
-    geojson_to_sdf,
-    json_to_df,
-)
+from typing import TYPE_CHECKING
 
-from .gis import has_geopandas, require_arcgis
+from ._wfs_geojson import feature_table_from_wfs_geojson
+from .backends._registry import get_backend
+from .conversion import geojson_to_sdf
+from .gis import require_arcgis
+
+if TYPE_CHECKING:
+    import geopandas as gpd
+    import pandas as pd
+
+    from .backends import FeatureTable
+    from .data_classes import BaseItem
 
 logger = logging.getLogger(__name__)
 
@@ -64,19 +70,40 @@ class WFSResponse:
                 self._json = json.load(f)
         return self._json
 
+    def _feature_table(self) -> "FeatureTable":
+        """Parse the response into a feature table (built per call, not kept)."""
+        epsg = None
+        if self.out_sr is not None:
+            try:
+                epsg = int(self.out_sr)
+            except (TypeError, ValueError):
+                epsg = None  # fall back to the response's own crs member
+        features = self.json if self.json is not None else []
+        return feature_table_from_wfs_geojson(features, self.item.data.fields, epsg=epsg)
+
     @property
     def df(self) -> "pd.DataFrame":
         """
-        Convert the GeoJSON to a Pandas DataFrame.
+        The features' attributes as a pandas DataFrame (no geometry column).
+
+        Columns follow the item's fields and are typed from them: integers
+        are nullable `Int64`, floats `float64`, strings `string`, booleans
+        nullable `boolean`, dates `datetime64[us]` (midnight, no time zone)
+        and datetimes `datetime64[us, UTC]` when the values have an offset
+        (`datetime64[us]` when none do). A field whose values cannot be read
+        as its type is a `string` column, logged at WARNING. Properties the
+        fields do not list, such as a changeset's `__change__`, are strings.
+
+        The result is cached on the response.
 
         Returns:
-            pd.DataFrame: The features as a Pandas DataFrame.
+            pd.DataFrame: The features as a pandas DataFrame.
 
         Raises:
-            Exception: If conversion fails.
+            BackendUnavailable: If pandas cannot be imported.
         """
         if self._df is None:
-            self._df = json_to_df(self.json, fields=self.item.data.fields)
+            self._df = get_backend("pandas").from_feature_table(self._feature_table())
         return self._df
 
     @property
@@ -108,39 +135,29 @@ class WFSResponse:
         return self._sdf
 
     @property
-    def gdf(self) -> "gpd.GeoDataFrame":
+    def gdf(self) -> "gpd.GeoDataFrame | pd.DataFrame":
         """
-        Convert the GeoJSON to a GeoPandas DataFrame.
+        The features as a GeoPandas GeoDataFrame.
 
-        Requires the geopandas package to be installed.
+        Requires geopandas (`pip install kapipy[geopandas]`).
+
+        The attribute columns have the same dtypes as `df`, followed by a
+        `geometry` column in the response's CRS (`out_sr`). For a table item,
+        which has no geometry, this is a plain pandas `DataFrame` with the
+        same columns as `df`.
+
+        The result is cached on the response.
 
         Returns:
-            gpd.GeoDataFrame: The features as a GeoPandas DataFrame.
+            gpd.GeoDataFrame | pd.DataFrame: A GeoDataFrame, or a DataFrame
+            for a table.
 
         Raises:
-            ValueError: If the geopandas package is not installed.
-            Exception: If conversion fails.
+            BackendUnavailable: If geopandas is not installed or cannot be
+                imported. It is also a `ValueError` and an `ImportError`.
         """
-
-        if not has_geopandas:
-            raise ValueError("Geopandas is not installed")
-
         if self._gdf is None:
-            if self.json is not None:
-                j = self.json
-            elif self._json is None and self._data_file_path:
-                # this is a temporary implementation to read from file if json is not loaded
-                # ideally, we pass a file path only when json is not available
-                # and the helper function loads directly from disk
-                # but at least this way the j variable goes out of scope after this block
-                # and is garbage collected
-                with open(self._data_file_path, "r", encoding="utf-8") as f:
-                    j = json.load(f)
-            else:
-                raise ValueError("No GeoJSON data available for conversion to GeoDataFrame")
-            self._gdf = geojson_to_gdf(
-                j, out_sr=self.out_sr, fields=self.item.data.fields
-            )
+            self._gdf = get_backend("geopandas").from_feature_table(self._feature_table())
         return self._gdf
 
     def __str__(self) -> str:

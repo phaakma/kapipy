@@ -63,3 +63,18 @@ def test_no_internal_code_calls_gisk_get():
         if re.search(r"\b(gis|gisk|self\._gis)\.get\(", p.read_text(encoding="utf-8"))
     ]
     assert offenders == []
+
+
+@pytest.mark.parametrize("flag", ["has_arcgis", "has_geopandas"])
+def test_old_availability_flags_warn(flag):
+    import kapipy.gis as gis
+
+    with pytest.warns(DeprecationWarning, match=rf"`kapipy.gis.{flag}` is deprecated.*#{flag.replace('_', '-')}") as record:
+        value = getattr(gis, flag)
+    assert isinstance(value, bool)
+    assert os.path.normcase(record[0].filename) == os.path.normcase(__file__)
+
+
+def test_from_import_of_an_old_flag_warns():
+    with pytest.warns(DeprecationWarning, match="has_geopandas"):
+        from kapipy.gis import has_geopandas  # noqa: F401

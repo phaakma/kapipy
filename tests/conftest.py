@@ -75,3 +75,47 @@ def linz_api_key():
     if not api_key:
         pytest.fail("LINZ_API_KEY must be set (in .env or the environment) to run live tests.")
     return api_key
+
+
+# --- backends -----------------------------------------------------------------
+
+
+def _backend_available(name: str) -> bool:
+    from kapipy.backends import _registry
+
+    if name in _registry._registry:
+        return _registry._registry[name].backend.is_available()
+    if name == "arcgis":  # not a registered backend until B26
+        from kapipy.gis import arcgis_available
+
+        return arcgis_available()
+    raise ValueError(f"Unknown backend {name!r} in a test marker.")
+
+
+def pytest_runtest_setup(item):
+    for marker in item.iter_markers(name="backend"):
+        (name,) = marker.args
+        if not _backend_available(name):
+            pytest.skip(f"the {name!r} backend is not available")
+
+
+@pytest.fixture
+def backend(request):
+    """
+    The named backend, or a skip if it is unavailable.
+
+    Name it with ``@pytest.mark.parametrize("backend", [...], indirect=True)``
+    or with a ``@pytest.mark.backend(name)`` marker. A marker alone is enough
+    to skip a test that does not need the backend object.
+    """
+    name = getattr(request, "param", None)
+    if name is None:
+        marker = request.node.get_closest_marker("backend")
+        if marker is None:
+            raise ValueError("The backend fixture needs a parameter or a backend marker.")
+        (name,) = marker.args
+    if not _backend_available(name):
+        pytest.skip(f"the {name!r} backend is not available")
+    from kapipy.backends._registry import get_backend
+
+    return get_backend(name)

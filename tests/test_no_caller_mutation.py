@@ -17,10 +17,10 @@ from kapipy.conversion import (
     sdf_to_single_polygon_geojson,
 )
 from kapipy.data_classes import FieldDef
-from kapipy.gis import arcgis_available, has_arcpy, has_geopandas
+from kapipy.gis import has_arcpy
 
-needs_arcgis = pytest.mark.skipif(not arcgis_available(), reason="arcgis module not installed")
-needs_geopandas = pytest.mark.skipif(not has_geopandas, reason="geopandas not installed")
+needs_arcgis = pytest.mark.backend("arcgis")
+needs_geopandas = pytest.mark.backend("geopandas")
 
 NZTM_BOX = [[1750000, 5420000], [1750000, 5430000], [1760000, 5430000], [1760000, 5420000], [1750000, 5420000]]
 
