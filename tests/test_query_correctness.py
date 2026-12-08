@@ -109,7 +109,7 @@ def test_last_page_trimmed_to_result_record_count(cache_mode, tmp_path):
             temp_file_path=str(tmp_path / "out.geojson"),
         )
 
-    response = result["response"]
+    response = result
     if cache_mode == "DISK":
         with open(response["file_path"], encoding="utf-8") as f:
             features = json.load(f)["features"]

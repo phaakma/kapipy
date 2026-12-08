@@ -2,7 +2,6 @@ import os
 import tempfile
 import json
 import logging
-from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Literal
 from .custom_errors import HTTPError
 
@@ -200,7 +199,30 @@ def _download_to_memory(
     return result
 
 
-# --- Public main method ---
+# --- Public main methods ---
+def wfs_request_params(
+    typeNames: str,
+    srsName: str = DEFAULT_SRSNAME,
+    cql_filter: str = None,
+    bbox: str = None,
+    out_fields: str | list[str] = None,
+    result_record_count: int = None,
+    page_count: int = DEFAULT_FEATURES_PER_PAGE,
+    cache_mode: Literal["DISK", "MEMORY"] = "MEMORY",
+    temp_file_path: str | None = None,
+    **other_wfs_params: Any,
+) -> dict:
+    """
+    Returns the WFS parameters that ``download_wfs_data`` sends for the same
+    arguments, without the paging keys. It takes the same arguments, so the
+    download-only ones (``result_record_count``, ``page_count``, ``cache_mode``
+    and ``temp_file_path``) are left out the same way.
+    """
+    return _build_wfs_params(
+        typeNames, srsName, cql_filter, bbox, out_fields, **other_wfs_params
+    )
+
+
 def download_wfs_data(
     url: str,
     typeNames: str,
@@ -219,6 +241,11 @@ def download_wfs_data(
     Downloads features from a WFS service.
     - In DISK mode: streams to a GeoJSON file (safe, low memory).
     - In MEMORY mode: stores all features in memory (fast but risky for large data).
+
+    Returns:
+        dict: ``{"geojson": ..., "totalFeatures": n}`` in MEMORY mode, or
+        ``{"file_path": ..., "totalFeatures": n}`` in DISK mode. Request
+        metadata for the audit log is built by the query layer, not here.
     """
     if session is None:
         raise HTTPError("A session must be provided.")
@@ -231,7 +258,6 @@ def download_wfs_data(
     wfs_params = _build_wfs_params(
         typeNames, srsName, cql_filter, bbox, out_fields, **other_wfs_params
     )
-    request_datetime = datetime.now(timezone.utc).replace(tzinfo=None)
 
     if cache_mode == "DISK":
         if not temp_file_path:
@@ -243,30 +269,16 @@ def download_wfs_data(
         total_features = _download_to_disk(
             session, url, wfs_params, temp_file_path, page_count, result_record_count
         )
-        response = {
+        return {
             "file_path": os.path.abspath(temp_file_path),
             "totalFeatures": total_features,
         }
-    elif cache_mode == "MEMORY":
+    if cache_mode == "MEMORY":
         geojson = _download_to_memory(
             session, url, wfs_params, page_count, result_record_count
         )
-        response = {
+        return {
             "geojson": geojson,
             "totalFeatures": geojson.get("totalFeatures", None),
         }
-    else:
-        raise ValueError("Invalid cache_mode. Use 'DISK' or 'MEMORY'.")
-
-    wfs_params.pop("startIndex", None)
-    wfs_params.pop("count", None)
-
-    return {
-        "request_url": url,
-        "request_method": "POST",
-        "request_time": request_datetime,
-        "request_headers": dict(WFS_REQUEST_HEADERS),
-        "request_params": wfs_params,
-        "cache_mode": cache_mode,
-        "response": response,
-    }
+    raise ValueError("Invalid cache_mode. Use 'DISK' or 'MEMORY'.")
