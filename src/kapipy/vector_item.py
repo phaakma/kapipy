@@ -14,7 +14,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-QUERY_GEOMETRY_TYPES = "a GeoDataFrame or a spatially enabled DataFrame"
+QUERY_GEOMETRY_TYPES = (
+    "a GeoDataFrame, a GeoSeries, a spatially enabled DataFrame or an ArcGIS geometry"
+)
 
 
 @dataclass
@@ -59,10 +61,10 @@ class VectorItem(BaseItem):
             out_fields (str, list of strings, optional): Attribute fields to include in the response.
             result_record_count (int, optional): Restricts the maximum number of results to return.
             bbox (str, optional): A WFS bbox string, passed to the service unchanged.
-            bbox_geometry (gdf or sdf): A dataframe of any geometry type whose bounding box is used to spatially filter the response.
+            bbox_geometry (gdf, GeoSeries, sdf or ArcGIS geometry): Geometry of any type whose bounding box is used to spatially filter the response.
                 It is projected with pyproj to the layer's native CRS, and the bounding box is written in that CRS's EPSG axis order.
                 A GeoDataFrame with no CRS is assumed to be in the layer's native CRS.
-            filter_geometry (gdf or sdf): A dataframe that is used to spatially filter the response.
+            filter_geometry (gdf, GeoSeries, sdf or ArcGIS geometry): Geometry used to spatially filter the response.
                 Its geometries are projected with pyproj to the layer's native CRS and unioned, and its WKT is written in that CRS's EPSG axis order.
                 A GeoDataFrame with no CRS is assumed to be in the layer's native CRS.
             **kwargs: Additional parameters for the WFS query.
@@ -73,7 +75,8 @@ class VectorItem(BaseItem):
         Raises:
             ValueError: If the arguments conflict, a changeset cannot be requested,
                 or a filter geometry has true curves.
-            TypeError: If bbox_geometry or filter_geometry is not a GeoDataFrame or spatially enabled DataFrame.
+            TypeError: If bbox_geometry or filter_geometry is not a GeoDataFrame, GeoSeries,
+                spatially enabled DataFrame or ArcGIS geometry.
         """
 
         logger.info(f"Executing WFS query for item with id: {self.id}")
