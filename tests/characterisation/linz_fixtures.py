@@ -79,12 +79,39 @@ def _matches(exchange: dict, request: httpx.Request) -> bool:
     return True
 
 
+API_URL = "https://data.linz.govt.nz/services/api/v1.x/"
+WFS_URL = "https://data.linz.govt.nz/services/wfs/"
+EXPORT_VALIDATE_URL = f"{API_URL}exports/validate/"
+EXPORT_URL = f"{API_URL}exports/"
+
+# Canned answers for requests no cassette holds. The tests that use them pin
+# what kapipy *sends*, so the answer only has to be well formed. Exports are
+# not recorded because recording one creates a real export job on LINZ.
+EXPORT_VALIDATE_RESPONSE = {"items": [{"is_valid": True}]}
+EXPORT_RESPONSE = {"id": 1, "url": f"{EXPORT_URL}1/", "state": "processing"}
+EMPTY_CHANGESET = {"type": "FeatureCollection", "features": []}
+
+
+def _canned(request: httpx.Request) -> httpx.Response | None:
+    url = str(request.url)
+    if request.method != "POST":
+        return None
+    if url == EXPORT_VALIDATE_URL:
+        return httpx.Response(200, json=EXPORT_VALIDATE_RESPONSE)
+    if url == EXPORT_URL:
+        return httpx.Response(201, json=EXPORT_RESPONSE)
+    if url == WFS_URL and form_of(request)["typeNames"].endswith("-changeset"):
+        return httpx.Response(200, json=EMPTY_CHANGESET)
+    return None
+
+
 def replay(*item_ids: str) -> respx.MockRouter:
     """
     A respx router that answers every request from the named cassettes.
 
-    A request no cassette recorded fails the test. Use it as a context
-    manager; ``router.calls`` holds what kapipy sent.
+    Export requests and changeset (``*-changeset``) WFS requests get the canned
+    answers above. Any other request no cassette recorded fails the test. Use
+    it as a context manager; ``router.calls`` holds what kapipy sent.
     """
     exchanges = [x for item_id in item_ids for x in load_cassette(item_id)["exchanges"]]
 
@@ -92,6 +119,9 @@ def replay(*item_ids: str) -> respx.MockRouter:
         for exchange in exchanges:
             if _matches(exchange, request):
                 return httpx.Response(exchange["status"], json=exchange["json"])
+        canned = _canned(request)
+        if canned is not None:
+            return canned
         raise AssertionError(f"No recorded response for {request.method} {request.url}")
 
     router = respx.mock(assert_all_called=False)
@@ -102,6 +132,29 @@ def replay(*item_ids: str) -> respx.MockRouter:
 def wfs_forms(router: respx.MockRouter) -> list[dict]:
     """The form of every WFS POST the router received, in order."""
     return [form_of(call.request) for call in router.calls if call.request.method == "POST"]
+
+
+def posted_json(router: respx.MockRouter, url: str) -> list[dict]:
+    """The JSON body of every POST to ``url`` the router received, in order."""
+    return [
+        json.loads(call.request.content)
+        for call in router.calls
+        if call.request.method == "POST" and str(call.request.url) == url
+    ]
+
+
+def audit_rows(gis) -> list[dict]:
+    """Every row of the audit database of ``gis``, in the order written."""
+    import sqlite3
+
+    audit = gis.audit
+    conn = sqlite3.connect(Path(audit.folder) / audit.db_name)
+    try:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(f"SELECT * FROM {audit.requests_table_name} ORDER BY id").fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
 
 
 def _geopandas_importable():
