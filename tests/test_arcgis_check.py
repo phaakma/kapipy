@@ -6,7 +6,6 @@ so they run the same way in every test environment.
 """
 
 import importlib.util
-import subprocess
 import sys
 
 import pytest
@@ -94,11 +93,11 @@ def test_status_is_cached(arcgis_missing):
     assert gis._check_arcgis() is first
 
 
-def test_importing_kapipy_does_not_import_arcgis():
+def test_importing_kapipy_does_not_import_arcgis(run_python):
     # The GeoAccessor check takes seconds, so it must not run at import time.
     code = (
         "import sys, kapipy, kapipy.gis, kapipy.wfs_response, kapipy._geometry;"
         "sys.exit(1 if 'arcgis' in sys.modules else 0)"
     )
-    result = subprocess.run([sys.executable, "-c", code])
+    result = run_python(code)
     assert result.returncode == 0
