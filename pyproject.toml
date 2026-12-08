@@ -70,3 +70,11 @@ select = ["E4", "E7", "E9", "F"]
 "src/kapipy/vector_item.py" = ["F401", "F821"]
 "src/kapipy/wfs_response.py" = ["F401", "F821"]
 "src/kapipy/wfs_utils.py" = ["F401", "F821"]
+
+[tool.uv]
+# Lock-only (not in the wheel's metadata). arcgis 2.4.3 imports distutils,
+# which Python 3.12 removed, so GeoAccessor fails to import there. arcgis 2.4.4
+# fixes that but needs pandas>=3, and without this constraint the lock keeps
+# pandas 2.3.3 everywhere and so stays on 2.4.3. With it, Python 3.11+ locks
+# pandas 3.0 and Python 3.10 keeps pandas 2.3, so CI covers both.
+constraint-dependencies = ["arcgis>=2.4.4; python_version >= '3.11'"]
