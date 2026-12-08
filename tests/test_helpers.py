@@ -8,7 +8,7 @@ arcpy = pytest.importorskip("arcpy")
 pd = pytest.importorskip("pandas")
 GeoAccessor = pytest.importorskip("arcgis.features").GeoAccessor
 
-from kapipy.helpers import apply_changes
+from kapipy.helpers import apply_changes  # noqa: E402  (after the importorskip calls)
 
 pytestmark = pytest.mark.arcpy
 

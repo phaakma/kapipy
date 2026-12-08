@@ -1,6 +1,4 @@
-import io
 import os
-import time
 import pytest
 import hashlib
 from unittest.mock import MagicMock, patch, mock_open

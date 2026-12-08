@@ -28,7 +28,7 @@ VALID_SPATIAL_RELATIONSHIPS = (
 
 
 def map_field_type(field_type: str) -> str:
-    mapping = {
+    field_types = {
         "integer": "esriFieldTypeInteger",
         "float": "esriFieldTypeDouble",
         "numeric": "esriFieldTypeDouble",
@@ -38,17 +38,17 @@ def map_field_type(field_type: str) -> str:
         "objectid": "esriFieldTypeOID",
         "guid": "esriFieldTypeGUID",
     }
-    return mapping.get(field_type.lower(), "esriFieldTypeString")  # default fallback
+    return field_types.get(field_type.lower(), "esriFieldTypeString")  # default fallback
 
 
 def map_geometry_type(geom_type: str) -> str:
-    mapping = {
+    geometry_types = {
         "Point": "esriGeometryPoint",
         "MultiPoint": "esriGeometryMultipoint",
         "LineString": "esriGeometryPolyline",
         "Polygon": "esriGeometryPolygon",
     }
-    return mapping.get(geom_type, None)
+    return geometry_types.get(geom_type, None)
 
 
 def is_valid_date(val):
@@ -390,7 +390,6 @@ def sdf_to_single_polygon_geojson(
         sdf = project_sdf(sdf, target_wkid=4326)      
 
     geom = sdf_to_single_geometry(sdf)
-    geo_json = geom.JSON  # this is Esri JSON
     return esri_json_to_geojson(geom.JSON, geom.geometry_type)
 
 def project_arcgis_geometry(geom, source_wkid, target_wkid: int):
@@ -407,13 +406,20 @@ def project_arcgis_geometry(geom, source_wkid, target_wkid: int):
     except ImportError:
         raise ImportError("This function requires ArcGIS API for Python installed.")
 
-    from shapely.ops import transform
+    import numpy as np
+    import shapely
     from pyproj import Transformer, CRS
 
     transformer = Transformer.from_crs(f"EPSG:{source_wkid}", f"EPSG:{target_wkid}", always_xy=True)
 
     shapely_geom = geom.as_shapely
-    new_geom = transform(transformer.transform, shapely_geom)
+    # shapely.transform, not the deprecated shapely.ops.transform (shapely 2.2).
+    # include_z follows the geometry: a NaN z would make pyproj return NaN x/y.
+    new_geom = shapely.transform(
+        shapely_geom,
+        lambda coords: np.column_stack(transformer.transform(*coords.T)),
+        include_z=shapely_geom.has_z,
+    )
     projected = Geometry.from_shapely(
         shapely_geometry=new_geom,
         spatial_reference={"wkid": target_wkid}
@@ -483,7 +489,6 @@ def arcgis_polygon_to_geojson(geom):
 
     geom = project_arcgis_geometry(geom, geom.spatial_reference['wkid'], 4326)
 
-    geo_json = geom.JSON  # this is Esri JSON
     return esri_json_to_geojson(geom.JSON, geom.geometry_type)
 
 def gdf_to_single_polygon_geojson(

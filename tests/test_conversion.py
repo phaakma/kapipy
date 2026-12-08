@@ -1,6 +1,4 @@
 import pytest
-import pandas as pd
-import json
 from datetime import datetime
 from shapely.geometry import Polygon
 from kapipy.conversion import (
@@ -11,7 +9,6 @@ from kapipy.conversion import (
     geojson_to_gdf,
     geojson_to_sdf,
     json_to_df,
-    sdf_to_single_polygon_geojson,
     gdf_to_single_polygon_geojson,
     get_data_type,
     get_default_output_format,
@@ -26,9 +23,6 @@ from kapipy.conversion import (
 from kapipy.gis import arcgis_available
 
 has_arcgis = arcgis_available()
-from kapipy.data_classes import (
-    FieldDef
-)
 
 def test_map_field_type():
     assert map_field_type("integer") == "esriFieldTypeInteger"
@@ -134,8 +128,6 @@ def test_geojson_to_gdf():
 @pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
 def test_geojson_to_sdf():
     
-    from arcgis.features import GeoAccessor
-    from arcgis.features import FeatureSet
     # Create a dummy SEDF using FeatureSet
     geojson = {
         "type": "FeatureCollection",
@@ -152,7 +144,6 @@ def test_geojson_to_sdf():
     class FieldDef:
         name: str
         type: str
-    fields = [FieldDef(name="id", type="integer"), FieldDef(name="name", type="string")]
     sdf = geojson_to_sdf(geojson, out_sr=4326, geometry_type="esriGeometryPoint")
     assert not sdf.empty
     assert "id" in sdf.columns
@@ -192,8 +183,6 @@ def test_get_data_type_gdf():
 
 @pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
 def test_get_data_type_sdf():
-    from arcgis.features import GeoAccessor
-    from arcgis.features import FeatureSet
     # Create a dummy SEDF using FeatureSet
     geojson = {
         "type": "FeatureCollection",
@@ -221,7 +210,6 @@ def test_get_default_output_format():
 
 @pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
 def test_sdf_to_single_geometry():
-    from arcgis.features import FeatureSet
     geojson = {
         "type": "FeatureCollection",
         "features": [
@@ -273,7 +261,6 @@ def test_geom_gdf_into_cql_filter():
 
 @pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
 def test_bbox_sdf_into_cql_filter():
-    from arcgis.features import FeatureSet
     geojson = {
         "type": "FeatureCollection",
         "features": [
@@ -297,7 +284,6 @@ def test_bbox_sdf_into_cql_filter():
 
 @pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
 def test_geom_sdf_into_cql_filter():
-    from arcgis.features import FeatureSet
     geojson = {
         "type": "FeatureCollection",
         "features": [

@@ -2,6 +2,11 @@
 
 Live tests (marked ``live``) call the real Koordinates API. They are skipped
 unless ``--run-live`` is passed; once opted in, a missing API key fails them.
+
+Every other test runs with network access blocked by pytest-socket, so a test
+that forgets to fake HTTP fails instead of calling the real API. Live tests get
+the network back. Envs without pytest-socket (the arcpy gate's Pro clone) run
+without the block. Pass ``--force-enable-socket`` to lift it for one run.
 """
 
 import os
@@ -27,8 +32,26 @@ def pytest_addoption(parser):
     )
 
 
+def _has_pytest_socket(config):
+    return config.pluginmanager.hasplugin("socket")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config):
+    # Same as passing --disable-socket, but set here rather than in pytest.ini
+    # addopts, so that envs without pytest-socket can still run the suite.
+    # It must run before pytest-socket's own pytest_configure reads the option.
+    if _has_pytest_socket(config):
+        config.option.disable_socket = True
+
+
 def pytest_collection_modifyitems(config, items):
     if config.getoption("--run-live"):
+        if _has_pytest_socket(config):
+            enable_socket = pytest.mark.enable_socket
+            for item in items:
+                if "live" in item.keywords:
+                    item.add_marker(enable_socket)
         return
     skip_live = pytest.mark.skip(reason="live test: pass --run-live to run it")
     for item in items:

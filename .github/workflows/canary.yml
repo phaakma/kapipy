@@ -1,0 +1,73 @@
+# Weekly canary (ticket 011): the suite against the latest arcgis and pandas,
+# ignoring the lock file and the `pandas<3.1` pin in the arcgis extra
+# (finding 44).
+#
+# Allowed to fail: it is never a required check. A failure opens (or comments
+# on) a "Weekly arcgis/pandas canary failing" issue, which prompts a review of
+# the pin.
+#
+# Scheduled runs test `develop`. GitHub runs schedules only from the default
+# branch (main), so the schedule starts once this file reaches main. A push
+# that changes this file runs it once on that branch.
+
+name: Weekly arcgis/pandas canary
+
+on:
+  schedule:
+    - cron: "41 15 * * 0" # Sundays 15:41 UTC, Monday morning in New Zealand
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/canary.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'develop' || github.ref }}
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install kapipy with the latest arcgis and pandas, unpinned
+        run: |
+          uv venv
+          uv pip install --upgrade --group dev . arcgis pandas
+          uv pip list | grep -Ei '^(kapipy|arcgis|pandas|numpy|shapely|pyproj) '
+
+      # Without this, a broken arcgis import (finding 44) makes kapipy treat
+      # arcgis as absent, the arcgis tests skip, and the canary passes.
+      - name: Check that arcgis imports
+        run: uv run --no-sync python -c "from arcgis.features import GeoAccessor"
+
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: uv run --no-sync pytest
+
+  report:
+    needs: canary
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/actions
+
+      - uses: ./.github/actions/report-failure
+        with:
+          title: Weekly arcgis/pandas canary failing
+          body: >-
+            The weekly canary failed against the latest arcgis and pandas.
+            Check whether the `pandas<3.1` pin in the arcgis extra
+            (pyproject.toml, finding 44) needs to change, and whether kapipy
+            uses an API that the new versions deprecated. Close this issue once
+            a run passes.

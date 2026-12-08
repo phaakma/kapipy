@@ -39,7 +39,42 @@ dev = [
  "mkdocs",
  "mkdocs-material",
  "mkdocstrings[python]",
- "ruff>=0.11.13",
+ "ruff==0.14.0",
  "respx>=0.23.1",
+ "pytest-socket>=0.8.1",
+ "pytest-cov>=7.1.0",
 ]
 
+
+[tool.ruff]
+# notebooks/ are scratch work, and tests/api_responses/ holds recorded JSON.
+extend-exclude = ["notebooks", "tests/api_responses"]
+
+[tool.ruff.lint]
+# ruff's classic default rule set, spelled out so that it does not drift when
+# ruff changes its defaults. Widening it is a later decision.
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# Unused imports (F401) and unquoted forward references in type hints (F821)
+# in the modules that the 0.5 backend seam rewrites or deletes. B27 removes
+# these ignores; new modules get no exemption.
+"src/kapipy/content_manager.py" = ["F401", "F821"]
+"src/kapipy/conversion.py" = ["F401", "F821"]
+"src/kapipy/crop_layers_manager.py" = ["F401", "F821"]
+"src/kapipy/data_classes.py" = ["F401", "F821"]
+"src/kapipy/export.py" = ["F401", "F821"]
+"src/kapipy/gis.py" = ["F401", "F821"]
+"src/kapipy/job_result.py" = ["F401", "F821"]
+"src/kapipy/table_item.py" = ["F401", "F821"]
+"src/kapipy/vector_item.py" = ["F401", "F821"]
+"src/kapipy/wfs_response.py" = ["F401", "F821"]
+"src/kapipy/wfs_utils.py" = ["F401", "F821"]
+
+[tool.uv]
+# Lock-only (not in the wheel's metadata). arcgis 2.4.3 imports distutils,
+# which Python 3.12 removed, so GeoAccessor fails to import there. arcgis 2.4.4
+# fixes that but needs pandas>=3, and without this constraint the lock keeps
+# pandas 2.3.3 everywhere and so stays on 2.4.3. With it, Python 3.11+ locks
+# pandas 3.0 and Python 3.10 keeps pandas 2.3, so CI covers both.
+constraint-dependencies = ["arcgis>=2.4.4; python_version >= '3.11'"]

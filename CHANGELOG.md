@@ -10,10 +10,16 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 ### Fixed
 
 - (internal) `mkdocs.yml` watches `src/kapipy` instead of the Windows-only `src\kapipy`, which stopped the 0.4.3 release workflow's docs deploy on Linux. The 0.4.3 docs were deployed by hand from the tag.
+- No more `DeprecationWarning` from `datetime.utcnow()` (Python 3.12+) when querying or exporting, or from `shapely.ops.transform()` (shapely 2.2+) when reprojecting a spatially enabled DataFrame filter without arcpy. The results are unchanged.
 
 ### Changed
 
 - (internal) The test workflow also runs `mkdocs build --strict` on Linux.
+- (internal) CI rework (B17). `ci.yml` replaces `test-develop.yml`: it builds the sdist and wheel once, and each test job installs `kapipy[<extra>]` from the wheel with the locked dependencies (`uv sync --extra`, no more `uv add`): core and geopandas on Python 3.10 and 3.13, arcgis (no arcpy) on 3.11 and 3.13 on Ubuntu and 3.13 on Windows. It also runs `ruff check` and the docs build, on pushes and PRs to `develop` and `main`. The release workflow runs this matrix on the wheel it publishes, through `workflow_call`.
+- (internal) The lock file pins arcgis 2.4.4 (and so pandas 3.0) on Python 3.11+, through a `[tool.uv]` constraint. arcgis 2.4.3 cannot import `GeoAccessor` on Python 3.12+ (it imports `distutils`). Python 3.10 keeps pandas 2.3. Package metadata is unchanged.
+- (internal) A nightly live-test workflow and a weekly canary against the latest unpinned arcgis and pandas. Neither blocks a merge; a failure opens or updates an issue.
+- (internal) `ruff` is pinned in the dev dependencies, with a `[tool.ruff]` config that selects ruff's classic default rules (`E4`, `E7`, `E9`, `F`). The existing errors are fixed, apart from unused imports and forward references in the modules the 0.5 refactor rewrites, which have per-file ignores.
+- (internal) Tests: kapipy's own `DeprecationWarning` and `FutureWarning` are errors, replacing the blanket ignore of every `DeprecationWarning`. `pytest-socket` blocks the network in every test except live ones. `pytest-cov` reports coverage in CI, with no threshold.
 - (internal) GitHub Actions moved to versions that run on Node.js 24: `actions/checkout@v5`, `actions/setup-python@v6`, `actions/upload-artifact@v6`, `actions/download-artifact@v7` and `astral-sh/setup-uv@v7`.
 
 ## [0.4.3] - 2026-12-08

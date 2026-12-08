@@ -159,7 +159,7 @@ class ContentManager:
         if force_all:
             pending_jobs = list(jobs)
         else:
-            pending_jobs = [job for job in jobs if job.downloaded == False]
+            pending_jobs = [job for job in jobs if not job.downloaded]
         logger.info(f"Number of jobs to download: {len(pending_jobs)}")
 
         while pending_jobs:

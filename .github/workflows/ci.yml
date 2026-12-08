@@ -1,0 +1,160 @@
+# CI: lint, docs, and the test matrix against the built wheel (ticket 011).
+#
+#   build:  the sdist and wheel, built once.
+#   test:   each job installs kapipy[<extra>] from that wheel, not the source,
+#           so the extras metadata is tested too:
+#             core       Python 3.10 and 3.13
+#             geopandas  Python 3.10 and 3.13
+#             arcgis     Python 3.11 and 3.13 on Ubuntu, 3.13 on Windows
+#                        (no arcpy; that is scripts/arcpy-gate.ps1)
+#   ruff:   ruff check, with the version pinned in the dev dependencies.
+#   docs:   mkdocs build --strict on Linux.
+#
+# The release workflow calls this one through workflow_call with the name of
+# its own dist artifact, so the matrix tests the exact files it publishes.
+# Live tests run in nightly-live.yml, never here.
+
+name: CI
+
+on:
+  push:
+    branches: ["develop", "main"]
+  pull_request:
+    branches: ["develop", "main"]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      dist-artifact:
+        description: >-
+          Name of an artifact in the calling run that holds the sdist and
+          wheel to test. When set, this workflow does not build its own.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # The job is named "build" because main's ruleset requires a check of that
+  # name. Switch the required checks to the jobs below, then rename freely.
+  build:
+    if: ${{ !inputs.dist-artifact }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Build the sdist and wheel
+        run: uv build
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  test:
+    name: test (${{ matrix.extra }}, py${{ matrix.python }}, ${{ matrix.os }})
+    needs: build
+    # build is skipped when the caller passes its own artifact.
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { extra: core, python: "3.10", os: ubuntu-latest }
+          - { extra: core, python: "3.13", os: ubuntu-latest }
+          - { extra: geopandas, python: "3.10", os: ubuntu-latest }
+          - { extra: geopandas, python: "3.13", os: ubuntu-latest }
+          # arcgis needs Python >= 3.11.
+          - { extra: arcgis, python: "3.11", os: ubuntu-latest }
+          - { extra: arcgis, python: "3.13", os: ubuntu-latest }
+          - { extra: arcgis, python: "3.13", os: windows-latest }
+    env:
+      EXTRA: ${{ matrix.extra }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.dist-artifact || 'dist' }}
+          path: dist/
+
+      - name: Install the locked dependencies, then kapipy from the wheel
+        run: |
+          if [ "$EXTRA" = core ]; then
+            uv sync --locked --no-install-project
+          else
+            uv sync --locked --no-install-project --extra "$EXTRA"
+          fi
+          wheels=(dist/*.whl)
+          if [ "${#wheels[@]}" -ne 1 ]; then
+            echo "Expected one wheel in dist/, found: ${wheels[*]}"
+            exit 1
+          fi
+          if [ "$EXTRA" = core ]; then
+            uv pip install "${wheels[0]}"
+          else
+            uv pip install "${wheels[0]}[$EXTRA]"
+          fi
+
+      - name: Check the install
+        run: |
+          uv run --no-sync python - <<'EOF'
+          import importlib.util, os
+
+          import kapipy
+
+          extra = os.environ["EXTRA"]
+          print("kapipy", kapipy.__version__, "from", kapipy.__file__)
+          assert "site-packages" in kapipy.__file__.replace(os.sep, "/"), kapipy.__file__
+
+          def present(name):
+              return importlib.util.find_spec(name) is not None
+
+          # Each job must have exactly the backend its extra names.
+          assert present("geopandas") == (extra == "geopandas"), "geopandas"
+          assert present("arcgis") == (extra == "arcgis"), "arcgis"
+          if extra == "arcgis":
+              from arcgis.features import GeoAccessor  # noqa: F401  the pandas<3.1 pin
+          EOF
+
+      - name: Test
+        run: uv run --no-sync pytest --cov=kapipy --cov-report=term
+
+  ruff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: ruff check
+        run: |
+          uv sync --locked --only-group dev --no-install-project
+          uv run --no-sync ruff --version
+          uv run --no-sync ruff check --output-format github .
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+
+      # Runs on Linux, so a Windows-only path in mkdocs.yml fails here, not in
+      # the release workflow's deploy-docs job.
+      - name: Build the docs
+        run: |
+          uv sync --locked --only-group dev --no-install-project
+          uv run --no-sync mkdocs build --strict

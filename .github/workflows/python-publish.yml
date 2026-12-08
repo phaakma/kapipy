@@ -3,7 +3,8 @@
 # Publishing a GitHub Release by hand is the only gate that sends a version to
 # PyPI. This workflow never creates or edits a Release.
 #
-#   release (published):  guard -> build -> test the wheel -> publish to PyPI
+#   release (published):  guard -> build -> CI matrix on the wheel (ci.yml)
+#                         -> publish to PyPI
 #                         -> deploy docs (final Releases only)
 #   workflow_dispatch:    guard (docs only) -> deploy docs from an existing
 #                         final tag. It never publishes to PyPI.
@@ -86,39 +87,14 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # The CI matrix (ci.yml), run on the files built above: every extra and
+  # Python version installs kapipy from this wheel, plus ruff and the docs.
+  # The called workflow checks out the release's tag (github.ref).
   test-wheel:
     needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: refs/tags/${{ env.TAG }}
-
-      - uses: astral-sh/setup-uv@v7
-        with:
-          python-version: "3.10"
-
-      - uses: actions/download-artifact@v7
-        with:
-          name: release-dists
-          path: dist/
-
-      - name: Install the wheel, not the source
-        run: |
-          uv sync --no-install-project
-          wheels=(dist/*.whl)
-          uv pip install "${wheels[0]}[geopandas]"
-
-      - name: Check that kapipy comes from the wheel
-        run: |
-          uv run --no-sync python - <<'EOF'
-          import kapipy, os
-          print(kapipy.__file__)
-          assert "site-packages" in kapipy.__file__.replace(os.sep, "/"), kapipy.__file__
-          EOF
-
-      - name: Test the wheel
-        run: uv run --no-sync pytest
+    uses: ./.github/workflows/ci.yml
+    with:
+      dist-artifact: release-dists
 
   pypi-publish:
     needs: test-wheel

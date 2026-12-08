@@ -8,7 +8,7 @@ Includes parameter validation and export job submission with error handling.
 import httpx
 import os
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 from tenacity import (
     retry,
@@ -177,7 +177,7 @@ def request_export(
 
     headers = {"Authorization": f"key {api_key}"}
 
-    request_datetime = datetime.utcnow()
+    request_datetime = datetime.now(timezone.utc).replace(tzinfo=None)
     try:
         response = httpx.post(export_url, headers=headers, json=data)
         response.raise_for_status()

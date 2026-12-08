@@ -3,7 +3,7 @@ import os
 import tempfile
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Literal
 from tenacity import (
     retry,
@@ -265,7 +265,7 @@ def download_wfs_data(
     wfs_params = _build_wfs_params(
         typeNames, srsName, cql_filter, bbox, out_fields, **other_wfs_params
     )
-    request_datetime = datetime.utcnow()
+    request_datetime = datetime.now(timezone.utc).replace(tzinfo=None)
 
     if cache_mode == "DISK":
         if not temp_file_path:

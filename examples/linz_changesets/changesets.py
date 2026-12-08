@@ -11,22 +11,14 @@ Date: October 2025
 from kapipy.gis import GISK
 from kapipy.helpers import apply_changes
 import os
-import psutil
-import shutil
 import logging
 from logging.handlers import RotatingFileHandler
-import zipfile
 from pathlib import Path
 import argparse
 import yaml
 import keyring
-import re
-import arcpy
 
 from utils.feature_class_utils import (
-    delete_fgb,
-    unzip_fgb,
-    copy_feature_class,
     ensure_target_db_exists,
     enable_editor_tracking,
 )
@@ -114,7 +106,7 @@ def process_changesets(layers: dict, gisk, temp_folder: str, from_time: str = "A
                     changes_sdf = changeset_data.sdf.spatial.select(crop_feature_sdf)
 
                 if changes_sdf is None:
-                    raise Exception(f"A problem occurred fetching changes.")
+                    raise Exception("A problem occurred fetching changes.")
                 
                 ensure_target_db_exists(target_db)
                 if changeset_data.is_changeset:
@@ -168,7 +160,7 @@ def main(args):
     with timer():
         process_changesets(layers=layers, gisk=linz, temp_folder=audit_folder, from_time=from_time)
 
-    logger.info(f"Finished processing all layers")
+    logger.info("Finished processing all layers")
 
 
 if __name__ == "__main__":
