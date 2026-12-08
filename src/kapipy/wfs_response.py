@@ -1,10 +1,10 @@
 import logging
 import json
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ._wfs_geojson import feature_table_from_wfs_geojson
-from .backends._registry import get_backend
+from .backends._registry import output_backend
 
 if TYPE_CHECKING:
     import geopandas as gpd
@@ -19,17 +19,14 @@ class WFSResponse:
     """
     Represents a response from a WFS (Web Feature Service) request.
 
-    Holds the raw GeoJSON data and provides properties and methods to convert
-    the data into various dataframe formats (Pandas, GeoPandas, Spatially Enabled DataFrame).
+    Holds the raw GeoJSON (`json`) and converts it with a backend: `to(name)`,
+    or the shortcuts `df` (pandas), `gdf` (geopandas) and `sdf` (arcgis).
 
     Attributes:
-        _json (dict): The raw GeoJSON data.
         item (BaseItem, optional): The associated item metadata.
         out_sr (Any, optional): The output spatial reference.
-        _df (pd.DataFrame or None): Cached Pandas DataFrame.
-        _gdf (gpd.GeoDataFrame or None): Cached GeoPandas DataFrame.
-        _sdf (SpatialDataFrame or None): Cached Spatially Enabled DataFrame.
         total_features (int): The number of features in the GeoJSON.
+        is_changeset (bool): Whether the features are a changeset.
     """
 
     def __init__(self, geojson: dict | None, data_file_path: str | None, item: "BaseItem" = None, out_sr=None, is_changeset: bool = False):
@@ -46,9 +43,7 @@ class WFSResponse:
         self._data_file_path = data_file_path
         self.item = item
         self.out_sr = out_sr
-        self._df = None
-        self._gdf = None
-        self._sdf = None
+        self._outputs: dict = {}
         if geojson:
             self.total_features = len(geojson["features"])
         else:
@@ -79,6 +74,32 @@ class WFSResponse:
         features = self.json if self.json is not None else []
         return feature_table_from_wfs_geojson(features, self.item.data.fields, epsg=epsg)
 
+    def to(self, name: str) -> Any:
+        """
+        The features converted by the named backend.
+
+        The built-in backends are ``"pandas"``, ``"geopandas"`` and
+        ``"arcgis"``; `df`, `gdf` and `sdf` are shortcuts for them. Any backend
+        registered with `kapipy.backends.register` can be named. The result is
+        cached per name.
+
+        Args:
+            name (str): A registered backend's name.
+
+        Returns:
+            The backend's object, for example a GeoDataFrame for
+            ``"geopandas"``.
+
+        Raises:
+            ValueError: If no backend has that name. The message lists the
+                registered names.
+            BackendUnavailable: If the backend's library is not installed or
+                cannot be imported.
+        """
+        if name not in self._outputs:
+            self._outputs[name] = output_backend(name).from_feature_table(self._feature_table())
+        return self._outputs[name]
+
     @property
     def df(self) -> "pd.DataFrame":
         """
@@ -92,7 +113,7 @@ class WFSResponse:
         as its type is a `string` column, logged at WARNING. Properties the
         fields do not list, such as a changeset's `__change__`, are strings.
 
-        The result is cached on the response.
+        Same as `to("pandas")`, and cached with it.
 
         Returns:
             pd.DataFrame: The features as a pandas DataFrame.
@@ -100,9 +121,7 @@ class WFSResponse:
         Raises:
             BackendUnavailable: If pandas cannot be imported.
         """
-        if self._df is None:
-            self._df = get_backend("pandas").from_feature_table(self._feature_table())
-        return self._df
+        return self.to("pandas")
 
     @property
     def sdf(self) -> "pd.DataFrame":
@@ -117,7 +136,7 @@ class WFSResponse:
         (`out_sr`). For a table item, which has no geometry, this is a plain
         pandas `DataFrame` with the same columns as `df`.
 
-        The result is cached on the response.
+        Same as `to("arcgis")`, and cached with it.
 
         Returns:
             pd.DataFrame: A Spatially Enabled DataFrame, or a plain DataFrame
@@ -128,9 +147,7 @@ class WFSResponse:
                 but cannot be imported (for example, pandas is too new for
                 arcgis). It is also a `ValueError` and an `ImportError`.
         """
-        if self._sdf is None:
-            self._sdf = get_backend("arcgis").from_feature_table(self._feature_table())
-        return self._sdf
+        return self.to("arcgis")
 
     @property
     def gdf(self) -> "gpd.GeoDataFrame | pd.DataFrame":
@@ -144,7 +161,7 @@ class WFSResponse:
         which has no geometry, this is a plain pandas `DataFrame` with the
         same columns as `df`.
 
-        The result is cached on the response.
+        Same as `to("geopandas")`, and cached with it.
 
         Returns:
             gpd.GeoDataFrame | pd.DataFrame: A GeoDataFrame, or a DataFrame
@@ -154,9 +171,7 @@ class WFSResponse:
             BackendUnavailable: If geopandas is not installed or cannot be
                 imported. It is also a `ValueError` and an `ImportError`.
         """
-        if self._gdf is None:
-            self._gdf = get_backend("geopandas").from_feature_table(self._feature_table())
-        return self._gdf
+        return self.to("geopandas")
 
     def __str__(self) -> str:
         """

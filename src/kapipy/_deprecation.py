@@ -64,20 +64,37 @@ DEPRECATIONS: dict[str, Deprecation] = {
             removal="1.0.0",
             anchor="has-geopandas",
         ),
+        Deprecation(
+            old="a filter geometry with no CRS",
+            new="filter_crs=",
+            since="0.5.0",
+            removal="1.0.0",
+            anchor="filter-no-crs",
+            category=FutureWarning,
+        ),
     ]
 }
 
 
-def warn_deprecated(anchor: str, stacklevel: int = 3) -> None:
+def warn_deprecated(anchor: str, stacklevel: int = 3, message: str | None = None) -> None:
     """
     Emit the warning registered under `anchor`.
+
+    A `DeprecationWarning` marks API that is going away; a `FutureWarning`
+    marks behaviour that will change (ADR 0003). The category comes from the
+    entry.
 
     Parameters:
         anchor (str): The key in `DEPRECATIONS`, which is also the anchor on
             the Deprecations page.
         stacklevel (int): Passed to `warnings.warn`. The default, 3, points at
             the caller of the deprecated function.
+        message (str, optional): Replaces the template, for a warning whose
+            text depends on the call. The link to the anchor is appended.
     """
 
     deprecation = DEPRECATIONS[anchor]
-    warnings.warn(deprecation.message, deprecation.category, stacklevel=stacklevel)
+    text = deprecation.message
+    if message is not None:
+        text = f"{message} See {DOCS_URL}/deprecations/#{anchor}"
+    warnings.warn(text, deprecation.category, stacklevel=stacklevel)

@@ -3,7 +3,6 @@ from typing import TYPE_CHECKING, Any
 from dacite import from_dict
 import logging
 
-from .gis import _has_geopandas, require_arcgis
 
 if TYPE_CHECKING:
     import geopandas as gpd
@@ -32,11 +31,10 @@ class CropFeature:
     _session: Any = field(default=None, repr=False, compare=False, init=False)
 
     def __post_init__(self):
-        self._sdf = None
-        self._gdf = None
+        self._outputs: dict = {}
 
     @property
-    def geojson(self):
+    def geojson(self) -> dict:
         """
         Returns the GeoJSON representation of the crop feature.
 
@@ -51,59 +49,53 @@ class CropFeature:
             },
             "geometry": self.geometry
         }
-        
+
+    def to(self, name: str) -> Any:
+        """
+        This crop feature converted by the named backend: one row with
+        ``id``, ``name`` and ``url`` columns and its geometry, in EPSG:4326.
+
+        `gdf` and `sdf` are shortcuts for ``to("geopandas")`` and
+        ``to("arcgis")``. The result is cached per name. To filter a query or
+        export with a crop feature, pass the crop feature itself.
+
+        Args:
+            name (str): A registered backend's name.
+
+        Raises:
+            ValueError: If no backend has that name.
+            BackendUnavailable: If the backend's library is not installed or
+                cannot be imported.
+        """
+        if name not in self._outputs:
+            from .backends._registry import output_backend
+
+            self._outputs[name] = output_backend(name).from_feature_table(self._feature_table())
+        return self._outputs[name]
+
     @property
     def sdf(self) -> "pd.DataFrame":
         """
-        Convert the GeoJSON to a Spatially Enabled DataFrame (ArcGIS SEDF).
-
-        Requires the arcgis package to be installed.
-
-        Returns:
-            SpatialDataFrame: The features as a Spatially Enabled DataFrame.
+        This crop feature as an ArcGIS Spatially Enabled DataFrame. Same as
+        ``to("arcgis")``.
 
         Raises:
-            ValueError: If the arcgis package is not installed.
-            ImportError: If arcgis is installed but cannot be imported
-                (for example, pandas is too new for arcgis).
-            Exception: If conversion fails.
+            BackendUnavailable: If arcgis is not installed or cannot be
+                imported. It is also a `ValueError` and an `ImportError`.
         """
-
-        require_arcgis(ValueError, "Arcgis is not installed")
-
-        logger.debug(self.geometry)
-
-        if self._sdf is None:
-            from .backends._registry import get_backend
-
-            self._sdf = get_backend("arcgis").from_feature_table(self._feature_table())
-        return self._sdf
+        return self.to("arcgis")
 
     @property
     def gdf(self) -> "gpd.GeoDataFrame":
         """
-        Convert the GeoJSON to a GeoPandas DataFrame.
-
-        Requires the geopandas package to be installed.
-
-        Returns:
-            gpd.GeoDataFrame: The features as a GeoPandas DataFrame.
+        This crop feature as a GeoPandas GeoDataFrame. Same as
+        ``to("geopandas")``.
 
         Raises:
-            ValueError: If the geopandas package is not installed.
-            Exception: If conversion fails.
+            BackendUnavailable: If geopandas is not installed or cannot be
+                imported. It is also a `ValueError` and an `ImportError`.
         """
-
-        if not _has_geopandas():
-            raise ValueError("Geopandas is not installed")
-
-        logger.debug(self.geometry)
-
-        if self._gdf is None:
-            from .backends._registry import get_backend
-
-            self._gdf = get_backend("geopandas").from_feature_table(self._feature_table())
-        return self._gdf
+        return self.to("geopandas")
 
     def _feature_table(self):
         """This feature as a one-row feature table in WGS84."""

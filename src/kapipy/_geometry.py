@@ -14,8 +14,9 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any, Iterable, Protocol, Union, runtime_checkable
 
 import numpy as np
 import shapely
@@ -23,6 +24,13 @@ from pyproj import CRS, Transformer
 from shapely.geometry import MultiPolygon, Polygon, box, shape
 from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import orient
+
+if TYPE_CHECKING:
+    import arcgis.geometry
+    import geopandas as gpd
+    import pandas as pd
+
+    from .crop_layers_manager import CropFeature
 
 logger = logging.getLogger(__name__)
 
@@ -59,29 +67,146 @@ def is_geojson_geometry(obj: Any) -> bool:
     )
 
 
-def read_filter(
-    obj: Any, name: str, supported: str, *, geojson_crs: int | None = None
-) -> tuple[list[BaseGeometry], Any]:
+@runtime_checkable
+class SupportsGeoInterface(Protocol):
+    """Any object with a ``__geo_interface__`` (a GeoJSON-like mapping)."""
+
+    @property
+    def __geo_interface__(self) -> dict: ...
+
+
+FilterInput = Union[
+    "gpd.GeoDataFrame",
+    "gpd.GeoSeries",
+    "pd.DataFrame",
+    "arcgis.geometry.Geometry",
+    BaseGeometry,
+    SupportsGeoInterface,
+    dict,
+    "CropFeature",
+]
+"""What `query()` and `export()` accept as ``bbox_geometry`` or
+``filter_geometry``: a GeoDataFrame or GeoSeries, a spatially enabled
+DataFrame, an ArcGIS geometry, a shapely geometry, any object with
+``__geo_interface__``, a GeoJSON geometry dictionary (EPSG:4326), or a
+`CropFeature` (EPSG:4326)."""
+
+FILTER_TYPES = (
+    "a GeoDataFrame, a GeoSeries, a spatially enabled DataFrame, an ArcGIS geometry, "
+    "a shapely geometry, an object with __geo_interface__, a GeoJSON geometry "
+    "dictionary or a CropFeature"
+)
+
+
+@dataclass(frozen=True)
+class _Read:
+    """A recognised filter: its geometries and what it says about its CRS."""
+
+    geoms: list[BaseGeometry]
+    crs: Any  # None: the object has no CRS
+    crs_is_default: bool = False  # True: a GeoJSON dict's RFC 7946 WGS84, which filter_crs overrides
+
+
+def _recognise(obj: Any, name: str) -> _Read:
     """
-    Reads a filter object into (shapely geometries, CRS input or ``None``).
+    Reads a filter object into shapely geometries and its own CRS, if any.
 
     Recognition order: registered backends with an inbound side, in priority
-    order; then core-native types; then `TypeError`. The only core-native
-    type for now is a GeoJSON geometry dictionary, and only where the caller
-    passes ``geojson_crs`` (the export path, in WGS84).
-
-    Raises:
-        TypeError: If nothing recognises obj.
+    order (frames and ArcGIS geometries also have ``__geo_interface__``, so
+    they come first); then the core-native types: a `CropFeature`, a GeoJSON
+    geometry dictionary, a shapely geometry, an object with
+    ``__geo_interface__``. Anything else is a `TypeError`.
     """
     from .backends._registry import inbound_backends
+    from .crop_layers_manager import CropFeature
 
     for backend in inbound_backends():
         if backend.is_native(obj):
             geoms, crs = backend.read_filter_geometry(obj)
-            return [g for g in geoms if g is not None], crs
-    if geojson_crs is not None and is_geojson_geometry(obj):
-        return [shape(obj)], geojson_crs
-    raise unsupported_geometry_error(name, obj, supported)
+            return _Read([g for g in geoms if g is not None], crs)
+    if isinstance(obj, CropFeature):
+        return _Read([shape(obj.geometry)], WGS84)
+    if is_geojson_geometry(obj):
+        return _Read([shape(obj)], WGS84, crs_is_default=True)
+    if isinstance(obj, BaseGeometry):
+        return _Read([obj], None)
+    if not isinstance(obj, (dict, type)) and hasattr(obj, "__geo_interface__"):
+        try:
+            return _Read([shape(obj.__geo_interface__)], None)
+        except Exception as e:
+            raise TypeError(
+                f"{name}: its __geo_interface__ is not a GeoJSON geometry ({e})."
+            ) from e
+    raise unsupported_geometry_error(name, obj, FILTER_TYPES)
+
+
+def read_filter(obj: Any, name: str, supported: str | None = None) -> tuple[list[BaseGeometry], Any]:
+    """
+    Reads a filter object into (shapely geometries, its own CRS or ``None``),
+    with no CRS rules applied: a GeoJSON dict and a `CropFeature` give
+    EPSG:4326, a shapely geometry gives ``None``. ``supported`` is unused,
+    kept for older callers.
+
+    Raises:
+        TypeError: If nothing recognises obj.
+    """
+    read = _recognise(obj, name)
+    return read.geoms, read.crs
+
+
+def resolve_filter(
+    obj: Any,
+    name: str,
+    *,
+    filter_crs: Any = None,
+    assumed_crs: int,
+    assumed_note: str,
+    stacklevel: int = 4,
+) -> tuple[list[BaseGeometry], Any]:
+    """
+    Reads a filter object into (shapely geometries, CRS input).
+
+    The CRS is the object's own (a frame's, an ArcGIS geometry's spatial
+    reference, a `CropFeature`'s EPSG:4326); else ``filter_crs``; else
+    ``assumed_crs``, with a `FutureWarning` that names it. A GeoJSON dict is
+    EPSG:4326 (RFC 7946) unless ``filter_crs`` says otherwise.
+
+    Args:
+        name: The argument's name, for messages.
+        filter_crs: The caller's ``filter_crs=``, anything
+            `pyproj.CRS.from_user_input` accepts.
+        assumed_crs: The CRS used when none is known: the layer's native CRS
+            for a query, EPSG:4326 for an export.
+        assumed_note: How the warning describes ``assumed_crs``.
+        stacklevel: Passed to `warnings.warn`. The default, 4, points at the
+            caller of `query()` or `export()`.
+
+    Raises:
+        TypeError: If nothing recognises obj.
+        ValueError: If ``filter_crs`` conflicts with the object's own CRS.
+    """
+    read = _recognise(obj, name)
+    if filter_crs is not None:
+        requested = to_crs(filter_crs)
+        if read.crs is not None and not read.crs_is_default and to_crs(read.crs) != requested:
+            raise ValueError(
+                f"filter_crs={filter_crs!r} conflicts with the CRS of {name} "
+                f"({to_crs(read.crs).to_string()}). Drop filter_crs, or reproject {name}."
+            )
+        return read.geoms, read.crs if read.crs is not None and not read.crs_is_default else requested
+    if read.crs is not None:
+        return read.geoms, read.crs
+    from ._deprecation import warn_deprecated
+
+    warn_deprecated(
+        "filter-no-crs",
+        stacklevel=stacklevel,
+        message=(
+            f"{name} has no CRS; assuming EPSG:{assumed_crs} ({assumed_note}). "
+            "Pass filter_crs= to make this explicit. From kapipy 1.0 this raises ValueError."
+        ),
+    )
+    return read.geoms, assumed_crs
 
 
 # --- CRS and reprojection ----------------------------------------------------

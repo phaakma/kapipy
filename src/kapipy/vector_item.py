@@ -1,22 +1,15 @@
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any, Union
+from typing import TYPE_CHECKING, Any
 import logging
 
 from .data_classes import BaseItem, VectorItemData
-from ._geometry import bbox_cql_filter, geometry_cql_filter, read_filter
+from ._geometry import FilterInput, bbox_cql_filter, geometry_cql_filter, resolve_filter
 
 if TYPE_CHECKING:
-    import geopandas as gpd
-    import pandas as pd
-
     from .wfs_response import WFSResponse
 
 logger = logging.getLogger(__name__)
-
-QUERY_GEOMETRY_TYPES = (
-    "a GeoDataFrame, a GeoSeries, a spatially enabled DataFrame or an ArcGIS geometry"
-)
 
 
 @dataclass
@@ -39,9 +32,10 @@ class VectorItem(BaseItem):
         result_record_count: int = None,
         overlap: timedelta = None,
         bbox: str = None,
-        bbox_geometry: Union["gpd.GeoDataFrame", "pd.DataFrame"] = None,
-        filter_geometry: Union["gpd.GeoDataFrame", "pd.DataFrame"] = None,
+        bbox_geometry: FilterInput = None,
+        filter_geometry: FilterInput = None,
         spatial_rel: str = None,
+        filter_crs: Any = None,
         **kwargs: Any,
     ) -> "WFSResponse":
         """
@@ -61,22 +55,27 @@ class VectorItem(BaseItem):
             out_fields (str, list of strings, optional): Attribute fields to include in the response.
             result_record_count (int, optional): Restricts the maximum number of results to return.
             bbox (str, optional): A WFS bbox string, passed to the service unchanged.
-            bbox_geometry (gdf, GeoSeries, sdf or ArcGIS geometry): Geometry of any type whose bounding box is used to spatially filter the response.
+            bbox_geometry (FilterInput, optional): Geometry of any type whose bounding box is used to spatially filter the response:
+                a GeoDataFrame or GeoSeries, a spatially enabled DataFrame, an ArcGIS geometry, a shapely geometry, an object with
+                ``__geo_interface__``, a GeoJSON geometry dictionary or a CropFeature.
                 It is projected with pyproj to the layer's native CRS, and the bounding box is written in that CRS's EPSG axis order.
-                A GeoDataFrame with no CRS is assumed to be in the layer's native CRS.
-            filter_geometry (gdf, GeoSeries, sdf or ArcGIS geometry): Geometry used to spatially filter the response.
+            filter_geometry (FilterInput, optional): Geometry used to spatially filter the response; the same types as bbox_geometry.
                 Its geometries are projected with pyproj to the layer's native CRS and unioned, and its WKT is written in that CRS's EPSG axis order.
-                A GeoDataFrame with no CRS is assumed to be in the layer's native CRS.
+            spatial_rel (str, optional): The spatial relationship for filter_geometry, such as "INTERSECTS" (the default) or "WITHIN".
+            filter_crs (optional): The CRS of bbox_geometry or filter_geometry, as anything ``pyproj.CRS.from_user_input`` accepts
+                (for example 2193 or "EPSG:2193"). A frame or ArcGIS geometry with its own CRS uses that CRS, and a different
+                filter_crs raises ValueError. A GeoJSON dictionary and a CropFeature are EPSG:4326; filter_crs overrides a GeoJSON
+                dictionary's. With no CRS anywhere, the layer's native CRS is assumed, with a FutureWarning; from kapipy 1.0 this
+                raises ValueError.
             **kwargs: Additional parameters for the WFS query.
 
         Returns:
             WFSResponse: The features, with a flag saying whether they are a changeset.
 
         Raises:
-            ValueError: If the arguments conflict, a changeset cannot be requested,
-                or a filter geometry has true curves.
-            TypeError: If bbox_geometry or filter_geometry is not a GeoDataFrame, GeoSeries,
-                spatially enabled DataFrame or ArcGIS geometry.
+            ValueError: If the arguments conflict (including filter_crs and the filter's own CRS),
+                a changeset cannot be requested, or a filter geometry has true curves.
+            TypeError: If bbox_geometry or filter_geometry is not a supported type.
         """
 
         logger.info(f"Executing WFS query for item with id: {self.id}")
@@ -100,8 +99,17 @@ class VectorItem(BaseItem):
                 "Cannot process both a bbox_geometry and filter_geometry together."
             )
 
+        if filter_crs is not None and bbox_geometry is None and filter_geometry is None:
+            raise ValueError("filter_crs needs a bbox_geometry or filter_geometry.")
+
         if bbox_geometry is not None:
-            geoms, crs = read_filter(bbox_geometry, "bbox_geometry", QUERY_GEOMETRY_TYPES)
+            geoms, crs = resolve_filter(
+                bbox_geometry,
+                "bbox_geometry",
+                filter_crs=filter_crs,
+                assumed_crs=self.data.crs.srid,
+                assumed_note="the layer's native CRS",
+            )
             cql_filter = bbox_cql_filter(
                 geoms,
                 crs,
@@ -111,7 +119,13 @@ class VectorItem(BaseItem):
             )
 
         if filter_geometry is not None:
-            geoms, crs = read_filter(filter_geometry, "filter_geometry", QUERY_GEOMETRY_TYPES)
+            geoms, crs = resolve_filter(
+                filter_geometry,
+                "filter_geometry",
+                filter_crs=filter_crs,
+                assumed_crs=self.data.crs.srid,
+                assumed_note="the layer's native CRS",
+            )
             cql_filter = geometry_cql_filter(
                 geoms,
                 crs,

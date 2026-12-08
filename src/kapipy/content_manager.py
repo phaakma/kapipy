@@ -77,7 +77,7 @@ class ContentManager:
         """
         return self._session.get(url)
 
-    def get(self, id: str) -> dict:
+    def get(self, id: str) -> "VectorItem | TableItem | None":
         """
         Retrieves and instantiates a content item by ID from the GISK.
 

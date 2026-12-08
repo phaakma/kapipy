@@ -1,7 +1,7 @@
 import logging
 from dataclasses import asdict, dataclass
 from datetime import timedelta
-from typing import TYPE_CHECKING, List, Optional, Dict, Any, Union
+from typing import TYPE_CHECKING, List, Optional, Dict, Any
 from abc import ABC, abstractmethod
 import re
 from .export import validate_export_params, request_export
@@ -16,11 +16,9 @@ from ._query import (
     utc_now,
     type_name_for,
 )
-from ._geometry import WGS84, export_extent, read_filter
+from ._geometry import WGS84, FilterInput, export_extent, resolve_filter
 
 if TYPE_CHECKING:
-    import geopandas as gpd
-    import pandas as pd
 
     from .audit_manager import AuditManager
     from .content_manager import ContentManager
@@ -638,12 +636,11 @@ class BaseItem(ABC):
         self,
         export_format: str,
         out_sr: int = None,
-        bbox_geometry: Union["gpd.GeoDataFrame", "pd.DataFrame"] = None,
-        filter_geometry: Optional[
-            Union[dict, "gpd.GeoDataFrame", "pd.DataFrame"]
-        ] = None,
+        bbox_geometry: FilterInput = None,
+        filter_geometry: FilterInput = None,
         poll_interval: int = None,
         timeout: int = None,
+        filter_crs: Any = None,
         **kwargs: Any,
     ) -> JobResult:
         """
@@ -652,17 +649,26 @@ class BaseItem(ABC):
         Parameters:
             export_format (str): The format to export the item in.
             out_sr (int, optional): The coordinate reference system code to use for the export.
-            bbox_geometry (gpd.GeoDataFrame or pd.DataFrame or arcgis.geometry.Polygon, optional): A geometry whose extent is used to filter the export.
-            filter_geometry (dict or gpd.GeoDataFrame or pd.DataFrame, optional): The filter_geometry to use for the export. Should be a GeoJSON dictionary (in WGS84), GeoDataFrame, or SEDF of Polygon or MultiPolygon geometry. Rings are sent clockwise, as the export API requires, whatever their input orientation. The geometry may have no more than 1,000 vertices.
+            bbox_geometry (FilterInput, optional): A geometry whose extent is used to filter the export: a GeoDataFrame or GeoSeries,
+                a spatially enabled DataFrame, an ArcGIS geometry, a shapely geometry, an object with ``__geo_interface__``,
+                a GeoJSON geometry dictionary or a CropFeature.
+            filter_geometry (FilterInput, optional): A Polygon or MultiPolygon geometry to filter the export; the same types as
+                bbox_geometry. Rings are sent clockwise, as the export API requires, whatever their input orientation. The
+                geometry may have no more than 1,000 vertices.
             poll_interval (int, optional): The interval in seconds to poll the export job status. Default is 10 seconds.
             timeout (int, optional): The maximum time in seconds to wait for the export job to complete.
+            filter_crs (optional): The CRS of bbox_geometry or filter_geometry, as anything ``pyproj.CRS.from_user_input``
+                accepts. A frame or ArcGIS geometry with its own CRS uses that CRS, and a different filter_crs raises
+                ValueError. A GeoJSON dictionary and a CropFeature are EPSG:4326; filter_crs overrides a GeoJSON
+                dictionary's. With no CRS anywhere, EPSG:4326 is assumed, with a FutureWarning; from kapipy 1.0 this
+                raises ValueError.
             **kwargs: Additional parameters for the export request.
 
         Returns:
             JobResult: A JobResult instance containing the export job details.
 
         Raises:
-            ValueError: If export validation fails, or the filter geometry is not a Polygon or MultiPolygon or has more than 1,000 vertices.
+            ValueError: If export validation fails, filter_crs conflicts with the filter's own CRS, or the filter geometry is not a Polygon or MultiPolygon or has more than 1,000 vertices.
             TypeError: If bbox_geometry or filter_geometry is not a supported type.
         """
 
@@ -675,6 +681,9 @@ class BaseItem(ABC):
                     "Cannot process both a bbox_geometry and filter_geometry together."
                 )
 
+            if filter_crs is not None and bbox_geometry is None and filter_geometry is None:
+                raise ValueError("filter_crs needs a bbox_geometry or filter_geometry.")
+
             out_sr = out_sr if out_sr is not None else self.data.crs.srid
             crs = f"EPSG:{out_sr}"
 
@@ -682,21 +691,24 @@ class BaseItem(ABC):
             # same way as a filter_geometry. Reprojection is pyproj's.
 
             if bbox_geometry is not None:
-                geoms, filter_crs = read_filter(
+                geoms, crs_in = resolve_filter(
                     bbox_geometry,
                     "bbox_geometry",
-                    "a GeoDataFrame, a spatially enabled DataFrame or an ArcGIS Polygon",
+                    filter_crs=filter_crs,
+                    assumed_crs=WGS84,
+                    assumed_note="WGS84",
                 )
-                filter_geometry = export_extent(geoms, filter_crs, bbox=True)
+                filter_geometry = export_extent(geoms, crs_in, bbox=True)
 
             elif filter_geometry is not None:
-                geoms, filter_crs = read_filter(
+                geoms, crs_in = resolve_filter(
                     filter_geometry,
                     "filter_geometry",
-                    "a GeoJSON geometry dictionary, a GeoDataFrame, a spatially enabled DataFrame or an ArcGIS Polygon",
-                    geojson_crs=WGS84,
+                    filter_crs=filter_crs,
+                    assumed_crs=WGS84,
+                    assumed_note="WGS84",
                 )
-                filter_geometry = export_extent(geoms, filter_crs)
+                filter_geometry = export_extent(geoms, crs_in)
 
         export_format = self._resolve_export_format(export_format)
 

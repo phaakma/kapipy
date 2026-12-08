@@ -1,26 +1,34 @@
-# API Reference  
+# API Reference
 
-::: kapipy.gis.GISK  
+Import the client with `from kapipy.gis import GISK` (`from kapipy import GISK` is the same class). Everything else on this page is reached through a `GISK` object, or imported from `kapipy`, `kapipy.backends` or `kapipy.custom_errors`. The module paths of the classes under **Reached through GISK** are internal: use the objects, not their modules.
 
-::: kapipy.content_manager.ContentManager  
+::: kapipy.gis.GISK
 
-::: kapipy.audit_manager.AuditManager  
+::: kapipy.AUDIT_MANAGER
 
-::: kapipy.data_classes.BaseItem   
+## Reached through GISK
 
-::: kapipy.vector_item.VectorItem  
+::: kapipy.content_manager.ContentManager
 
-::: kapipy.table_item.TableItem  
+::: kapipy.audit_manager.AuditManager
 
-::: kapipy.data_classes.ItemData  
+::: kapipy.data_classes.BaseItem
 
-::: kapipy.data_classes.VectorItemData  
+::: kapipy.vector_item.VectorItem
 
-::: kapipy.wfs_response.WFSResponse  
+::: kapipy.table_item.TableItem
 
-::: kapipy.data_classes.ExportFormat  
+::: kapipy.data_classes.ItemData
 
-::: kapipy.job_result.JobResult  
+::: kapipy.data_classes.VectorItemData
+
+::: kapipy.wfs_response.WFSResponse
+
+::: kapipy.crop_layers_manager.CropFeature
+
+::: kapipy.data_classes.ExportFormat
+
+::: kapipy.job_result.JobResult
 
 ## Backends
 
@@ -30,6 +38,6 @@
 
 ::: kapipy.backends.FeatureTable
 
-## Custom Errors  
+## Custom Errors
 
-::: kapipy.custom_errors  
+::: kapipy.custom_errors
