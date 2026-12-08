@@ -20,6 +20,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - (internal) A nightly live-test workflow and a weekly canary against the latest unpinned arcgis and pandas. Neither blocks a merge; a failure opens or updates an issue.
 - (internal) `ruff` is pinned in the dev dependencies, with a `[tool.ruff]` config that selects ruff's classic default rules (`E4`, `E7`, `E9`, `F`). The existing errors are fixed, apart from unused imports and forward references in the modules the 0.5 refactor rewrites, which have per-file ignores.
 - (internal) Tests: kapipy's own `DeprecationWarning` and `FutureWarning` are errors, replacing the blanket ignore of every `DeprecationWarning`. `pytest-socket` blocks the network in every test except live ones. `pytest-cov` reports coverage in CI, with no threshold.
+- (internal) Characterisation tests (B18) pin what `query()` returns as `.df`, `.gdf` and `.sdf` (columns, logical dtypes, CRS and row count) and the CQL sent for `bbox_geometry=` and `filter_geometry=`, against recorded LINZ responses: rail stations (EPSG:2193), a table, and a layer in EPSG:4326. The fixtures are in `tests/fixtures/linz/`, and a live test with `--record-fixtures` re-records them.
 - (internal) GitHub Actions moved to versions that run on Node.js 24: `actions/checkout@v5`, `actions/setup-python@v6`, `actions/upload-artifact@v6`, `actions/download-artifact@v7` and `astral-sh/setup-uv@v7`.
 
 ## [0.4.3] - 2026-12-08
