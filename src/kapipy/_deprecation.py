@@ -58,6 +58,13 @@ DEPRECATIONS: dict[str, Deprecation] = {
             anchor="has-arcgis",
         ),
         Deprecation(
+            old="kapipy.gis.has_arcpy",
+            new="importlib.util.find_spec(\"arcpy\")",
+            since="0.5.0",
+            removal="1.0.0",
+            anchor="has-arcpy",
+        ),
+        Deprecation(
             old="kapipy.gis.has_geopandas",
             new="kapipy.backends.available()",
             since="0.5.0",

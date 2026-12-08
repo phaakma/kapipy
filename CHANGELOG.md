@@ -26,6 +26,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - `filter_crs=` on `query()` and `export()`: the CRS of `bbox_geometry` or `filter_geometry`, as anything `pyproj.CRS.from_user_input` accepts. A frame or ArcGIS geometry with its own CRS keeps it, and a different `filter_crs` raises `ValueError`. Passing `filter_crs` without a filter geometry raises `ValueError`.
 - Core-native filter geometry on `query()` and `export()`, for both `bbox_geometry` and `filter_geometry`: a shapely geometry, any object with `__geo_interface__`, a GeoJSON geometry dict (EPSG:4326, which `filter_crs` can override) and a `CropFeature` (EPSG:4326). `query()` now accepts a GeoJSON dict, which it used to reject with `TypeError`.
 - Top-level exports: `from kapipy import GISK, AUDIT_MANAGER`, the `KapipyError` family and `__version__`, with an `__all__`. `kapipy.AUDIT_MANAGER` is the string `"AUDIT_MANAGER"`. `import kapipy` loads no backend library. `from kapipy.gis import GISK` stays the documented import and is never deprecated.
+- `kapipy.helpers.apply_changes` returns an `ApplyChangesResult` (in `kapipy.data_classes`) with `inserted`, `updated` and `deleted` counts. An empty changeset returns all zeros; before, it returned `None`. `updated` counts target rows actually changed, so an UPDATE whose id matches no row is not counted.
 
 ### Changed
 
@@ -78,6 +79,8 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - `CropFeature.gdf` and `.sdf` raise `BackendUnavailable` (still a `ValueError` and an `ImportError`) when the library is missing, instead of a plain `ValueError` or `ImportError`.
 - Type hints: the filter arguments of `query()` and `export()` use a `FilterInput` alias, and `ContentManager.get` is annotated `-> VectorItem | TableItem | None` instead of `-> dict`.
 - (internal) `_geometry.resolve_filter` applies the CRS rules; `read_filter` only recognises. Tests for `to()`, `filter_crs`, the no-CRS warning, the top-level exports and the reference's public paths.
+- `kapipy.helpers.apply_changes` imports arcpy when it is called, not at import. Without arcpy it raises `ImportError` saying arcpy comes with ArcGIS Pro or ArcGIS Enterprise; without a usable arcgis it raises `BackendUnavailable`.
+- (internal) `apply_changes` is split into pure functions (`split_changes`, `delete_clause`, `excluded_fields`) tested in every CI job. New arcpy-gate tests cover a mixed insert, update and delete changeset and deletes by a text key.
 
 ### Removed
 
@@ -86,6 +89,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 ### Deprecated
 
 - `kapipy.gis.has_arcgis` and `kapipy.gis.has_geopandas` emit a `DeprecationWarning` and will be removed in 1.0.0. Use `kapipy.backends.available()` instead.
+- `kapipy.gis.has_arcpy` emits a `DeprecationWarning` and will be removed in 1.0.0. Use `importlib.util.find_spec("arcpy") is not None`.
 - `GISK.get` emits a `DeprecationWarning` and will be removed in 1.0.0. Use `GISK.content` and the item methods instead.
 - A filter geometry with no CRS (a GeoDataFrame without one, a shapely geometry, a `__geo_interface__` object) passed without `filter_crs=` emits a `FutureWarning` naming the CRS assumed: the layer's native CRS for `query()`, EPSG:4326 for `export()`, as before. From 1.0 it raises `ValueError`.
 

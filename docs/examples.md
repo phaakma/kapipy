@@ -66,11 +66,12 @@ response = itm.query(
 target_fc = r"c:/data/linz/parcels.gdb/NZ_Primary_Parcels"
 if response.is_changeset:
     id_field = itm.data.primary_key_fields[0]
-    apply_changes(response.sdf, target_fc, id_field=id_field)
+    result = apply_changes(response.sdf, target_fc, id_field=id_field)
+    print(result)  # ApplyChangesResult(inserted=..., updated=..., deleted=...)
 else:
     response.sdf.spatial.to_featureclass(location=target_fc)
 ```
 
-`apply_changes` needs arcpy (ArcGIS Pro or ArcGIS Enterprise). It raises `ValueError` if the target feature class does not exist; create it first, for example with the full download above.
+`apply_changes` needs arcpy (ArcGIS Pro or ArcGIS Enterprise). It takes a spatially enabled DataFrame with a `__change__` column, such as `response.sdf` from a changeset, and returns the counts of rows inserted, updated and deleted. It raises `ImportError` without arcpy and `ValueError` if the target feature class does not exist; create it first, for example with the full download above.
 
 The **linz_changesets** example wraps this in a scheduled script with logging and a crop feature. See its `readme.md` for set-up and Windows Task Scheduler instructions.

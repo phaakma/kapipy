@@ -34,9 +34,6 @@ SERVICES_PATH = "services/"
 API_PATH = "api/"
 WFS_PATH = "wfs/"
 
-has_arcpy = importlib.util.find_spec("arcpy") is not None
-
-logger.debug(f'{has_arcpy=}')
 
 
 def _has_geopandas() -> bool:
@@ -128,6 +125,9 @@ def __getattr__(name: str):
     if name == "has_arcgis":
         warn_deprecated("has-arcgis")
         return arcgis_available()
+    if name == "has_arcpy":
+        warn_deprecated("has-arcpy")
+        return importlib.util.find_spec("arcpy") is not None
     if name == "has_geopandas":
         warn_deprecated("has-geopandas")
         return _has_geopandas()

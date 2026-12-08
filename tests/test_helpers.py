@@ -8,7 +8,8 @@ arcpy = pytest.importorskip("arcpy")
 pd = pytest.importorskip("pandas")
 GeoAccessor = pytest.importorskip("arcgis.features").GeoAccessor
 
-from kapipy.helpers import apply_changes  # noqa: E402  (after the importorskip calls)
+from kapipy.data_classes import ApplyChangesResult  # noqa: E402  (after the importorskip calls)
+from kapipy.helpers import apply_changes  # noqa: E402
 
 pytestmark = pytest.mark.arcpy
 
@@ -45,7 +46,7 @@ def test_update_sets_date_field(target_fc):
     )
     changes = GeoAccessor.from_xy(df, "x", "y", sr=2193).drop(columns=["x", "y"])
 
-    apply_changes(changes, target_fc, "id")
+    assert apply_changes(changes, target_fc, "id") == ApplyChangesResult(updated=1)
 
     with arcpy.da.SearchCursor(target_fc, ["id", "updated", "name"]) as cursor:
         rows = list(cursor)
@@ -81,7 +82,7 @@ def test_delete_uses_id_field(keyed_fc):
         ]
     )
 
-    apply_changes(changes, keyed_fc, "feature_key")
+    assert apply_changes(changes, keyed_fc, "feature_key") == ApplyChangesResult(deleted=2)
 
     with arcpy.da.SearchCursor(keyed_fc, ["feature_key"]) as cursor:
         assert [row[0] for row in cursor] == [2]
@@ -104,7 +105,7 @@ def test_empty_changes_is_quiet_no_op(tmp_path):
         [{"id": 1, "__change__": "DELETE", "x": 1750000.0, "y": 5900000.0}]
     ).iloc[0:0]
 
-    assert apply_changes(changes, str(tmp_path / "missing.gdb" / "nothing"), "id") is None
+    assert apply_changes(changes, str(tmp_path / "missing.gdb" / "nothing"), "id") == ApplyChangesResult()
 
 
 def test_update_with_typed_dates(target_fc):
@@ -138,3 +139,50 @@ def test_update_with_typed_dates(target_fc):
     with arcpy.da.SearchCursor(target_fc, ["id", "updated", "name"]) as cursor:
         rows = list(cursor)
     assert rows == [(1, datetime(2024, 5, 6, 7, 8, 9), "new")]
+
+
+def test_insert_update_delete_counts(keyed_fc):
+    """B29: one changeset with every kind returns the counts."""
+    changes = _point_changes(
+        [
+            {"feature_key": 4, "__change__": "INSERT", "x": 1750004.0, "y": 5900000.0},
+            {"feature_key": 2, "__change__": "UPDATE", "x": 1750020.0, "y": 5900000.0},
+            {"feature_key": 9, "__change__": "UPDATE", "x": 1750090.0, "y": 5900000.0},
+            {"feature_key": 1, "__change__": "DELETE", "x": 1750001.0, "y": 5900000.0},
+        ]
+    )
+
+    result = apply_changes(changes, keyed_fc, "feature_key")
+
+    # id 9 matches no target row, so only one update lands.
+    assert result == ApplyChangesResult(inserted=1, updated=1, deleted=1)
+    with arcpy.da.SearchCursor(keyed_fc, ["feature_key"]) as cursor:
+        assert sorted(row[0] for row in cursor) == [2, 3, 4]
+
+
+@pytest.fixture
+def text_keyed_fc(tmp_path):
+    """A point feature class keyed on a TEXT field."""
+    gdb = arcpy.management.CreateFileGDB(str(tmp_path), "text.gdb")[0]
+    fc = arcpy.management.CreateFeatureclass(
+        gdb, "text", "POINT", spatial_reference=arcpy.SpatialReference(2193)
+    )[0]
+    arcpy.management.AddField(fc, "code", "TEXT")
+    with arcpy.da.InsertCursor(fc, ["SHAPE@XY", "code"]) as cursor:
+        for i, code in enumerate(("a", "b", "o'c")):
+            cursor.insertRow(((1750000.0 + i, 5900000.0), code))
+    return fc
+
+
+def test_delete_with_string_ids(text_keyed_fc):
+    """010: string ids are quoted in the delete clause (a latent bug before)."""
+    changes = _point_changes(
+        [
+            {"code": "a", "__change__": "DELETE", "x": 1750000.0, "y": 5900000.0},
+            {"code": "o'c", "__change__": "DELETE", "x": 1750002.0, "y": 5900000.0},
+        ]
+    )
+
+    assert apply_changes(changes, text_keyed_fc, "code") == ApplyChangesResult(deleted=2)
+    with arcpy.da.SearchCursor(text_keyed_fc, ["code"]) as cursor:
+        assert [row[0] for row in cursor] == ["b"]
