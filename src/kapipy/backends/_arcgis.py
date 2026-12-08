@@ -8,10 +8,13 @@ from __future__ import annotations
 import sys
 from typing import Any
 
+import numpy as np
+
 from ._feature_table import FeatureTable
 from ._pandas import DTYPES, attribute_frame
 
 GEOMETRY_COLUMN = "SHAPE"
+OBJECTID_COLUMN = "OBJECTID"
 
 NOT_INSTALLED_HINT = (
     "Install it with `pip install kapipy[arcgis]`. In an ArcGIS Pro conda "
@@ -22,7 +25,8 @@ NOT_INSTALLED_HINT = (
 class ArcgisBackend:
     """
     Builds a Spatially Enabled DataFrame: the attribute columns, with the
-    same dtypes as ``.df``, then a ``SHAPE`` geometry column, with
+    same dtypes as ``.df``, an ``OBJECTID`` (int64, from 1), then a ``SHAPE``
+    geometry column, with
     ``spatial.sr`` set to the feature table's EPSG code. A feature table with
     no geometry (a table item) gives a plain pandas ``DataFrame``.
 
@@ -71,6 +75,11 @@ class ArcgisBackend:
         from arcgis.features import GeoAccessor  # noqa: F401  (registers .spatial)
         from arcgis.geometry import Geometry, SpatialReference
 
+        # An SEDF from arcgis's own readers (FeatureSet.sdf, as in 0.4) has an
+        # OBJECTID numbered from 1, which arcgis tools rely on. Keep a field
+        # of that name if the item already has one.
+        if OBJECTID_COLUMN not in frame.columns:
+            frame[OBJECTID_COLUMN] = np.arange(1, len(frame) + 1, dtype="int64")
         sr = {"wkid": ft.epsg}
         frame[GEOMETRY_COLUMN] = [
             None if g is None else Geometry.from_shapely(g, spatial_reference=sr)

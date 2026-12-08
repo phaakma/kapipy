@@ -16,7 +16,7 @@ fields, so the basepoints' empty string columns are ``string``, not untyped
 
 Changed in 0.5 (B26): ``.sdf`` comes from the arcgis backend. Its attribute
 columns have the same dtypes as ``.df`` (in 0.4.3 they were all strings,
-finding 47), it has no ``OBJECTID`` column, and ``.sdf`` on a table returns
+finding 47), it keeps arcgis's ``OBJECTID`` column, and ``.sdf`` on a table returns
 a plain pandas ``DataFrame`` (finding 51; in 0.4.3 it raised
 ``AttributeError``).
 """
@@ -162,9 +162,10 @@ def test_gdf_on_a_table_is_a_dataframe():
 
 # --- .sdf ---------------------------------------------------------------------
 
-# The same columns and dtypes as .df, then the SHAPE geometry column.
-RAIL_STATIONS_SDF = RAIL_STATIONS_DF | {"SHAPE": "geometry"}
-BASEPOINTS_SDF = BASEPOINTS_DF | {"SHAPE": "geometry"}
+# The same columns and dtypes as .df, then OBJECTID (as arcgis's own readers
+# add it) and the SHAPE geometry column.
+RAIL_STATIONS_SDF = RAIL_STATIONS_DF | {"OBJECTID": "integer", "SHAPE": "geometry"}
+BASEPOINTS_SDF = BASEPOINTS_DF | {"OBJECTID": "integer", "SHAPE": "geometry"}
 
 
 @needs_arcgis
@@ -182,6 +183,7 @@ def test_sdf(item_id, expected, wkid, first_point):
     assert sdf.spatial.name == "SHAPE"
     assert sdf.spatial.sr["wkid"] == wkid
     assert len(sdf) == 5
+    assert sdf["OBJECTID"].tolist() == [1, 2, 3, 4, 5]
     first = sdf["SHAPE"].iloc[0]
     assert (first["x"], first["y"]) == first_point
     assert first["spatialReference"]["wkid"] == wkid

@@ -54,7 +54,10 @@ def epsg_of(frame):
 
 
 def attribute_columns(frame):
-    return [c for c in frame.columns if c != geometry_column(frame)]
+    extra = {geometry_column(frame)}
+    if geometry_column(frame) is not None and "OBJECTID" in frame.columns:
+        extra.add("OBJECTID")  # arcgis adds one to every SEDF
+    return [c for c in frame.columns if c not in extra]
 
 
 def test_members(backend):
