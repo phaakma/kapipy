@@ -10,6 +10,8 @@ without the block. Pass ``--force-enable-socket`` to lift it for one run.
 """
 
 import os
+import subprocess
+import sys
 
 import pytest
 
@@ -75,6 +77,24 @@ def linz_api_key():
     if not api_key:
         pytest.fail("LINZ_API_KEY must be set (in .env or the environment) to run live tests.")
     return api_key
+
+
+@pytest.fixture
+def run_python():
+    """
+    Run ``code`` in a fresh interpreter (``sys.executable -c code``).
+
+    The child gets ``os.environ`` explicitly. Without ``env=``, Windows hands it
+    the native process environment, and the first arcpy geoprocessing call
+    rewrites that behind ``os.environ``: it sets PYTHONHOME and puts the env's
+    site-packages ahead of PYTHONPATH. In the arcpy gate the child would then
+    import the env's installed kapipy instead of this checkout's ``src``.
+    """
+
+    def run(code, **kwargs):
+        return subprocess.run([sys.executable, "-c", code], env=dict(os.environ), **kwargs)
+
+    return run
 
 
 # --- backends -----------------------------------------------------------------
