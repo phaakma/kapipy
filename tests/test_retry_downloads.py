@@ -299,13 +299,16 @@ def test_batch_sleeps_only_while_jobs_remain(monkeypatch, tmp_path):
     job.download.assert_called_once()
 
 
-def test_503_retry_after_beyond_cap_raises_rate_limited():
-    """Pinned: with retries on, a 503 asking for more than 60 s raises RateLimited."""
-    handler = sequence(httpx.Response(503, headers={"Retry-After": "300"}))
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_5xx_retry_after_beyond_cap_raises_server_error_at_once(status):
+    """A 502-504 asking for more than 60 s raises ServerError, not RateLimited."""
+    handler = sequence(httpx.Response(status, headers={"Retry-After": "300"}))
     session, sleeps = make_session(handler)
 
-    with pytest.raises(ce.RateLimited) as excinfo:
+    with pytest.raises(ce.ServerError) as excinfo:
         session.get(URL)
-    assert excinfo.value.status == 503
+    assert not isinstance(excinfo.value, ce.RateLimited)
+    assert excinfo.value.status == status
     assert excinfo.value.retry_after == 300.0
+    assert len(handler.seen) == 1
     assert sleeps == []

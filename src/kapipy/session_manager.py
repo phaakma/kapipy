@@ -18,7 +18,6 @@ import httpx
 from .__version__ import __version__
 from .custom_errors import (
     HTTPError,
-    RateLimited,
     TransportError,
     _error_for_response,
 )
@@ -159,6 +158,7 @@ class SessionManager:
         Raises:
             HTTPError: The subclass matching the error status.
             RateLimited: On a 429 whose Retry-After exceeds 60 s, at once.
+                A 502-504 with such a Retry-After raises ServerError at once.
             TransportError: If no response was received.
         """
 
@@ -248,15 +248,9 @@ class SessionManager:
         retry_after = getattr(exc, "retry_after", None)
         if retry_after is not None:
             if retry_after > RETRY_AFTER_CAP:
-                if isinstance(exc, RateLimited):
-                    raise exc
-                raise RateLimited(
-                    exc.message,
-                    retry_after=retry_after,
-                    status=exc.status,
-                    url=exc.url,
-                    body=exc.body,
-                ) from exc
+                # Give up at once: a 429 raises RateLimited, a 502-504 its
+                # ServerError, each with retry_after set.
+                raise exc
             return max(0.0, retry_after)
         return min(_BACKOFF_CAP, _BACKOFF_BASE * 2**n) + random.uniform(0, _BACKOFF_BASE)
 

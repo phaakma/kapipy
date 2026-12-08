@@ -14,7 +14,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - `KapipyError`, the base class of every exception kapipy raises on purpose: `HTTPError` and its subclasses, `ExportError` and `UnknownItemTypeError`.
 - `RateLimited` (HTTP 429, with a `retry_after` attribute) and `TransportError` (a network error or timeout, with no response). `TransportError` is a subclass of `ServerError`, so `except ServerError` still catches it; `RateLimited` is a direct subclass of `HTTPError`.
 - Every `HTTPError` carries `status`, `url` (which never contains the API key) and `body`, the first 500 characters of the response.
-- Built-in retries for idempotent reads (GETs and WFS GetFeature POSTs) on network errors, timeouts and 429, 502, 503 and 504 responses, with exponential backoff and jitter. `GISK(max_retries=3)` sets the number of retries; `0` turns them off. A `Retry-After` header, in seconds or as an HTTP date, is honoured up to 60 s; a longer one raises `RateLimited` at once, with `retry_after` set. Export requests are never retried, so a retry cannot create a duplicate job.
+- Built-in retries for idempotent reads (GETs and WFS GetFeature POSTs) on network errors, timeouts and 429, 502, 503 and 504 responses, with exponential backoff and jitter. `GISK(max_retries=3)` sets the number of retries; `0` turns them off. A `Retry-After` header, in seconds or as an HTTP date, is honoured up to 60 s; a longer one stops retrying at once and raises `RateLimited` (for a 429) or `ServerError` (for a 502, 503 or 504), with `retry_after` set. Export requests are never retried, so a retry cannot create a duplicate job.
 - A Deprecations page in the documentation. Each deprecation warning links to its row.
 
 ### Changed
