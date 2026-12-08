@@ -69,7 +69,10 @@ watch:
 
 nav:
   - Home: index.md
+  - Installation: installation.md
   - Usage: usage.md
+  - Backends: backends.md
+  - arcpy helpers: arcpy_helpers.md
   - Examples: examples.md
   - API Reference: reference.md
   - Changesets & audit: changesets.md
