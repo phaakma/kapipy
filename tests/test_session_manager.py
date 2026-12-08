@@ -259,13 +259,10 @@ def test_gisk_transport_is_keyword_only():
 # --- logging -------------------------------------------------------------------
 
 
-def test_httpx_logger_level_left_alone():
+def test_httpx_logger_level_left_alone(run_python):
     """kapipy no longer sets the httpx logger level globally."""
-    import subprocess
-    import sys
-
     code = "import logging, kapipy.gis, kapipy.session_manager; print(logging.getLogger('httpx').level)"
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    out = run_python(code, capture_output=True, text=True, check=True)
     assert out.stdout.strip() == str(logging.NOTSET)
 
 

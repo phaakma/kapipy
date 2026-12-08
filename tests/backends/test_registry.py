@@ -1,7 +1,5 @@
 """The backend registry with a fake backend (ticket 008)."""
 
-import subprocess
-import sys
 
 import pytest
 
@@ -163,12 +161,12 @@ def test_builtin_broken_import_is_reported(monkeypatch):
         _registry.get_backend("geopandas")
 
 
-def test_import_kapipy_checks_no_backend():
+def test_import_kapipy_checks_no_backend(run_python):
     code = (
         "import sys, kapipy, kapipy.gis, kapipy.backends, kapipy.wfs_response;"
         "print('geopandas' in sys.modules, 'arcgis' in sys.modules)"
     )
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    out = run_python(code, capture_output=True, text=True, check=True)
     assert out.stdout.split() == ["False", "False"]
 
 
