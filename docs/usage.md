@@ -97,15 +97,15 @@ Data is returned as a WFSResponse object. This has four attributes that can be u
 - **.json**: this provides the raw json response returned from the WFS service.  
 - **.df**: this provides a Pandas DataFrame of the data.  
 - **.gdf**: if geopandas is installed, this will return a GeoDataFrame of the data. For a table, which has no geometry, it returns a plain Pandas DataFrame.  
-- **.sdf**: if arcgis is installed, this will return a Spatially Enabled DataFrame of the data.  
+- **.sdf**: if arcgis is installed, this will return a Spatially Enabled DataFrame of the data, with the geometry in a `SHAPE` column. arcpy is not needed. For a table, it returns a plain Pandas DataFrame.  
 
-The attribute types of the dataframes are automatically set according to the item's field list. In `.df` and `.gdf`, integers are nullable `Int64`, so a missing value stays missing rather than becoming 0.  
+The attribute types of the dataframes are automatically set according to the item's field list, and are the same in `.df`, `.gdf` and `.sdf`. Integers are nullable `Int64`, so a missing value stays missing rather than becoming 0.  
 
 To see which output libraries can be used in your environment, call `kapipy.backends.available()`.  
 
 ```python
 print(data.item.data.fields)
-print(data.sdf.dtypes())
+print(data.sdf.dtypes)
 print(data.sdf.head())
 ```
 

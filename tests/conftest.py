@@ -85,10 +85,6 @@ def _backend_available(name: str) -> bool:
 
     if name in _registry._registry:
         return _registry._registry[name].backend.is_available()
-    if name == "arcgis":  # not a registered backend until B26
-        from kapipy.gis import arcgis_available
-
-        return arcgis_available()
     raise ValueError(f"Unknown backend {name!r} in a test marker.")
 
 

@@ -5,8 +5,6 @@ from typing import TYPE_CHECKING
 
 from ._wfs_geojson import feature_table_from_wfs_geojson
 from .backends._registry import get_backend
-from .conversion import geojson_to_sdf
-from .gis import require_arcgis
 
 if TYPE_CHECKING:
     import geopandas as gpd
@@ -109,29 +107,29 @@ class WFSResponse:
     @property
     def sdf(self) -> "pd.DataFrame":
         """
-        Convert the GeoJSON to a Spatially Enabled DataFrame (ArcGIS SEDF).
+        The features as an ArcGIS Spatially Enabled DataFrame (SEDF).
 
-        Requires the arcgis package to be installed.
+        Requires the arcgis package (`pip install kapipy[arcgis]`, or an
+        ArcGIS Pro conda environment). arcpy is not needed.
+
+        The attribute columns have the same dtypes as `df`, followed by a
+        `SHAPE` geometry column; `spatial.sr` is the response's CRS
+        (`out_sr`). For a table item, which has no geometry, this is a plain
+        pandas `DataFrame` with the same columns as `df`.
+
+        The result is cached on the response.
 
         Returns:
-            SpatialDataFrame: The features as a Spatially Enabled DataFrame.
+            pd.DataFrame: A Spatially Enabled DataFrame, or a plain DataFrame
+            for a table.
 
         Raises:
-            ValueError: If the arcgis package is not installed.
-            ImportError: If arcgis is installed but cannot be imported
-                (for example, pandas is too new for arcgis).
-            Exception: If conversion fails.
+            BackendUnavailable: If arcgis is not installed, or is installed
+                but cannot be imported (for example, pandas is too new for
+                arcgis). It is also a `ValueError` and an `ImportError`.
         """
-
-        require_arcgis(ValueError, "Arcgis is not installed")
-
         if self._sdf is None:
-            self._sdf = geojson_to_sdf(
-                self.json,
-                out_sr=self.out_sr,
-                geometry_type=self.item.data.geometry_type,
-                fields=self.item.data.fields,
-            )
+            self._sdf = get_backend("arcgis").from_feature_table(self._feature_table())
         return self._sdf
 
     @property

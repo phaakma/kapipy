@@ -8,7 +8,8 @@ Backends: the libraries kapipy converts query results into.
 
 Core parses each WFS response into a `FeatureTable`; a backend converts the
 feature table into its library's object (ADR 0002). The built-in backends
-are ``"pandas"`` (``.df``) and ``"geopandas"`` (``.gdf``). Nothing is
+are ``"pandas"`` (``.df``), ``"geopandas"`` (``.gdf``) and ``"arcgis"``
+(``.sdf``). Nothing is
 imported, and no backend is checked, at ``import kapipy``.
 
 - `register` and `unregister` add and remove backends.
@@ -17,15 +18,17 @@ imported, and no backend is checked, at ``import kapipy``.
 """
 
 from ..custom_errors import BackendUnavailable
+from ._arcgis import ArcgisBackend
 from ._feature_table import LOGICAL_TYPES, Column, FeatureTable
 from ._geopandas import GeopandasBackend
 from ._pandas import PandasBackend
 from ._registry import DEFAULT_PRIORITY, Backend, available, register, unregister
 
 # Built-ins. Lower priority numbers are tried first when recognising filter
-# geometry; pandas has no inbound side. arcgis (priority 20) joins in B26.
+# geometry; pandas has no inbound side.
 register(PandasBackend(), priority=0)
 register(GeopandasBackend(), priority=10)
+register(ArcgisBackend(), priority=20)
 
 __all__ = [
     "Backend",

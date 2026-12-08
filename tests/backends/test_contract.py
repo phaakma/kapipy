@@ -1,6 +1,6 @@
 """The backend contract suite (ADR 0002, ticket 007).
 
-Every built-in backend must pass it. B26 adds ``arcgis`` to ``BACKENDS``.
+Every built-in backend must pass it.
 Assertions are version-neutral: CI runs pandas 2.3 and 3.0.
 """
 
@@ -13,8 +13,8 @@ from shapely.geometry import Point
 
 from kapipy.backends import LOGICAL_TYPES, FeatureTable
 
-BACKENDS = ["pandas", "geopandas"]
-SPATIAL = {"geopandas"}
+BACKENDS = ["pandas", "geopandas", "arcgis"]
+SPATIAL = {"geopandas", "arcgis"}
 
 pytestmark = pytest.mark.parametrize("backend", BACKENDS, indirect=True)
 
@@ -36,8 +36,28 @@ def feature_table(geometry=True):
     return FeatureTable(COLUMNS, geometry=geoms, epsg=2193 if geometry else None)
 
 
+def geometry_column(frame):
+    """The geometry column's name: geopandas or arcgis (SEDF), else None."""
+    name = getattr(frame, "_geometry_column_name", None)
+    if name is None and "arcgis.features" in __import__("sys").modules:
+        try:
+            name = frame.spatial.name
+        except Exception:
+            name = None
+    return name
+
+
+def epsg_of(frame):
+    if hasattr(frame, "crs"):
+        return frame.crs.to_epsg()
+    return frame.spatial.sr["wkid"]
+
+
 def attribute_columns(frame):
-    return [c for c in frame.columns if c != getattr(frame, "_geometry_column_name", None)]
+    extra = {geometry_column(frame)}
+    if geometry_column(frame) is not None and "OBJECTID" in frame.columns:
+        extra.add("OBJECTID")  # arcgis adds one to every SEDF
+    return [c for c in frame.columns if c not in extra]
 
 
 def test_members(backend):
@@ -92,10 +112,13 @@ def test_geometry_and_crs(backend):
     if backend.name not in SPATIAL:
         assert "geometry" not in out.columns
         return
-    assert out.crs.to_epsg() == 2193
-    assert list(out.columns)[-1] == out.geometry.name
-    assert out.geometry.iloc[0].equals(Point(1, 2))
-    assert out.geometry.iloc[1] is None
+    assert epsg_of(out) == 2193
+    name = geometry_column(out)
+    assert list(out.columns)[-1] == name
+    first = out[name].iloc[0]
+    first = first if isinstance(first, Point) else Point(first["x"], first["y"])
+    assert first.equals(Point(1, 2))
+    assert out[name].iloc[1] is None
 
 
 def test_is_native_is_strict(backend):
