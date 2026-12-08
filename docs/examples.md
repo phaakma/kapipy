@@ -47,7 +47,7 @@ An export cropped by `extent` returns every feature that intersects the extent, 
 
 ### Download and apply changesets  
 
-Pass `from_time="AUDIT_MANAGER"` to `query()` to fetch only the changes since the last successful query of the layer, then apply them to the target feature class with `apply_changes`. The first run, with no earlier query recorded, returns every feature.
+Pass `from_time="AUDIT_MANAGER"` to `query()` to fetch only the changes since the last successful, uncapped query of the layer with the same filter, then apply them to the target feature class with `apply_changes`. The first run, with no such query recorded, returns every feature; so does the first run after upgrading to 0.5. An export is not a baseline either: to start from the download above without a full WFS query, see [Starting from an export](changesets.md#starting-from-an-export).
 
 ```python
 from kapipy.gis import GISK

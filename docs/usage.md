@@ -131,7 +131,7 @@ data = itm.query(from_time="2024-01-01T00:00:00Z", out_sr=2193)
 print((f"Total records returned {itm.title}: {data.gdf.shape[0]}"))
 ```  
 
-If you are using the Audit Manager, then setting the **from_time** attribute to the keyword "AUDIT_MANAGER" will cause it to fetch the most recent datetime for this layer from the audit database and use that. If no record exists in the audit database for this layer then it will just do a normal query and fetch all data.  
+If you are using the Audit Manager, setting **from_time** to "AUDIT_MANAGER" starts the changeset where the latest baseline ended: the last successful, uncapped query of this layer with the same filter. If there is no baseline, it runs a full query instead; check `response.is_changeset`. See [Changesets & audit](changesets.md).  
 
 ```python
 data = itm.query(from_time="AUDIT_MANAGER", out_sr=2193)
