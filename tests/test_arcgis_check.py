@@ -78,7 +78,8 @@ def test_sdf_with_broken_arcgis_raises_clear_message(arcgis_broken):
 def test_sdf_without_arcgis_still_raises_value_error(arcgis_missing):
     resp = WFSResponse(GEOJSON, None)
 
-    with pytest.raises(ValueError, match="Arcgis is not installed"):
+    # BackendUnavailable is a ValueError, as before 0.5.
+    with pytest.raises(ValueError, match=r"'arcgis' backend is unavailable \(not installed\)"):
         resp.sdf
 
 

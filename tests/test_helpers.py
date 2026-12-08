@@ -105,3 +105,36 @@ def test_empty_changes_is_quiet_no_op(tmp_path):
     ).iloc[0:0]
 
     assert apply_changes(changes, str(tmp_path / "missing.gdb" / "nothing"), "id") is None
+
+
+def test_update_with_typed_dates(target_fc):
+    """010: a 0.5 `.sdf` types date fields, and apply_changes accepts them.
+
+    The changeset is built by the arcgis backend, as `.sdf` builds it, so the
+    `updated` column is `datetime64[us, UTC]`, not text.
+    """
+    from datetime import timezone
+
+    from shapely.geometry import Point
+
+    from kapipy.backends import FeatureTable
+    from kapipy.backends._registry import get_backend
+
+    ft = FeatureTable(
+        {
+            "id": ("integer", [1]),
+            "updated": ("datetime", [datetime(2024, 5, 6, 7, 8, 9, tzinfo=timezone.utc)]),
+            "name": ("string", ["new"]),
+            "__change__": ("string", ["UPDATE"]),
+        },
+        geometry=[Point(1750000.0, 5900000.0)],
+        epsg=2193,
+    )
+    changes = get_backend("arcgis").from_feature_table(ft)
+    assert str(changes["updated"].dtype) == "datetime64[us, UTC]"
+
+    apply_changes(changes, target_fc, "id")
+
+    with arcpy.da.SearchCursor(target_fc, ["id", "updated", "name"]) as cursor:
+        rows = list(cursor)
+    assert rows == [(1, datetime(2024, 5, 6, 7, 8, 9), "new")]

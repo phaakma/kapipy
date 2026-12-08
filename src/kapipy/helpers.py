@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime, timezone
 from .gis import has_arcpy, require_arcgis
 import os
 import logging
@@ -14,6 +14,32 @@ def _sql_literal(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def _date_value(value):
+    """A date field's value as the naive datetime an arcpy cursor writes.
+
+    Accepts a ``datetime`` (including a pandas ``Timestamp``), a ``date``, or
+    an ISO 8601 string such as ``2024-01-02T03:04:05Z``. An aware value is
+    converted to UTC and its offset dropped. ``None`` stays ``None``.
+
+    Raises:
+        TypeError: For any other type.
+        ValueError: For a string that is not ISO 8601.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    elif hasattr(value, "to_pydatetime"):  # pandas Timestamp
+        value = value.to_pydatetime()
+    elif isinstance(value, date) and not isinstance(value, datetime):
+        value = datetime(value.year, value.month, value.day)
+    if not isinstance(value, datetime):
+        raise TypeError(f"A date field value must be a str or datetime, got {type(value).__name__}.")
+    if value.tzinfo is not None:
+        value = value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value
+
+
 def _in_clause(arcpy, target_fc, id_field, values):
     """Build `<id_field> IN (...)` for target_fc, with the field name delimited."""
     field = arcpy.AddFieldDelimiters(target_fc, id_field)
@@ -24,6 +50,8 @@ def apply_changes(changes_sdf, target_fc, id_field):
     """Apply a changeset (INSERT, UPDATE and DELETE rows) to a feature class.
 
     Rows are matched on id_field. An empty changeset does nothing.
+    Date fields may hold strings (ISO 8601) or datetimes, so a changeset
+    from kapipy 0.4 or 0.5 can be applied.
 
     Raises:
         ValueError: target_fc does not exist.
@@ -114,8 +142,7 @@ def apply_changes(changes_sdf, target_fc, id_field):
                         if val is None:
                             continue
                         if field in date_fields:
-                            dt = datetime.strptime(val, "%Y-%m-%dT%H:%M:%SZ")
-                            r[target_fields.index(field)] = dt
+                            r[target_fields.index(field)] = _date_value(val)
                         else:
                             r[target_fields.index(field)] = val
                     updateCursor.updateRow(r)
