@@ -80,4 +80,12 @@ nav:
   - Deprecations: deprecations.md
   - FAQ: faq.md  
   - Changelog: changelog.md
-  - About: about.md  
+  - About: about.md
+  - Developers:
+    - Writing a backend: writing_a_backend.md
+    - Development notes: development_notes.md
+    - ADRs:
+      - adr/index.md
+      - adr/0001-changeset-baseline-chaining.md
+      - adr/0002-feature-table-backend-seam.md
+      - adr/0003-public-surface-and-deprecation-policy.md  

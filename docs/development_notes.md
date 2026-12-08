@@ -30,10 +30,11 @@ wanting to use Jupyter notebooks, install:
 
 When converting geojson to sdf, I first tried using FeatureSet.from_geojson(geojson) but I
 found that it assumes that the geojson is in wgs84 (which is the strict definition of geojson).
-But in our case sometimes we often get the geojson returned already in NZTM/2193. So the from_geojson
-ended up with incorrect spatial data. 
-So I write a function that manually converts the geojson to an ArcGIS FeatureSet by passing in
-the json, fields and wkid. Then I can convert that FeatureSet to an sdf.  
+But in our case we often get the geojson returned already in NZTM/2193, so the from_geojson
+ended up with incorrect spatial data.
+Since 0.5 the arcgis backend no longer goes through GeoJSON at all: it builds geometries from the
+feature table with `Geometry.from_shapely` and sets `df.spatial.sr` explicitly
+(see [ADR 0002](adr/0002-feature-table-backend-seam.md)).
 
 ## Development using Jupyter Notebooks  
 I got the following tips from Cookie Cutter Data Science.  
@@ -89,7 +90,7 @@ To run a specific test, replace the relevant file name and test function.
 uv run -m pytest tests/test_simple.py::test_validate_layer_export_params --log-cli-level=INFO
 ```  
 
-There is currently very limited test coverage. Any live tests require a "LINZ_API_KEY" entry to exist in a .env file in the root project folder.  
+Live tests are skipped unless `--run-live` is passed, and need a "LINZ_API_KEY" entry in a .env file in the root project folder. The backend contract suite is in `tests/backends/test_contract.py`; see [Writing a backend](writing_a_backend.md).  
 
 ### Characterisation tests
 `tests/characterisation/` pins kapipy's public behaviour: the columns, logical dtypes, CRS and row count of `query()` as `.df`, `.gdf` and `.sdf`, the CQL sent for `bbox_geometry=` and `filter_geometry=`, the JSON body `export()` sends, the changeset window, and the audit record. The tests replay recorded LINZ responses from `tests/fixtures/linz/` through `respx`, so they need no network access or API key. Export and changeset requests are not recorded (recording an export creates a real job on LINZ); they get canned answers, as only what kapipy sends is pinned. A deliberate behaviour change updates the pinned value in the same PR, with a changelog line, and the PR description names each pinned behaviour that changed.
