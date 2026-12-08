@@ -1,5 +1,6 @@
 """The deprecation helper, the Deprecations page anchors (013 D4) and GISK.get (B20)."""
 
+import os
 import re
 from pathlib import Path
 
@@ -47,7 +48,8 @@ def test_gisk_get_warns_and_delegates_to_the_session():
     with pytest.warns(DeprecationWarning, match=r"`GISK.get` is deprecated.*#gisk-get") as record:
         assert gis.get(url, params={"id": "1"}) == {"ok": True}
 
-    assert record[0].filename == __file__  # attributed to the caller
+    # normcase: the drive letter can differ in case on Windows (c: vs C:).
+    assert os.path.normcase(record[0].filename) == os.path.normcase(__file__)  # attributed to the caller
     (request,) = seen
     assert request.headers["Authorization"] == "key dummy-key"
     assert request.url.params["id"] == "1"

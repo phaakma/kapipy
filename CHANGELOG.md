@@ -26,6 +26,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - `tenacity` is no longer a dependency.
 - Requests send the User-Agent `kapipy/<version> httpx/<version>`.
 - (internal) One HTTP path (B20, findings 25 and 1). `SessionManager` holds one lazily created `httpx.Client` per `GISK`. `wfs_utils`, `export` and `JobResult` take the session instead of the API key, and the module-level client in `wfs_utils` is gone. An origin-scoped `httpx.Auth` adds the key only to requests for the portal's own scheme, host and port, so a download redirected to file storage, or a URL on another host, never receives it. A job download is now one streamed GET through the session, where before it fetched the file once and then streamed it again.
+- (internal) The `GISK.get` deprecation test compares file paths case-insensitively on Windows, where the drive letter can be `c:` or `C:`.
 - (internal) Retry is a private loop in `SessionManager` (B21), with an injectable `sleep` for tests. The stale `download_async` docstring is gone.
 - (internal) A deprecation helper with one message template, and a test that every anchor it uses exists on the Deprecations page.
 - (internal) The test workflow also runs `mkdocs build --strict` on Linux.
