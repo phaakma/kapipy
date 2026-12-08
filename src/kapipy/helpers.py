@@ -1,9 +1,12 @@
 from datetime import date, datetime, timezone
-from .gis import has_arcpy, require_arcgis
 import os
 import logging
 
+from .backends._registry import get_backend
+from .data_classes import ApplyChangesResult
+
 logger = logging.getLogger(__name__)
+
 
 def _sql_literal(value):
     """Return value as an SQL literal: numbers as they are, anything else quoted."""
@@ -39,42 +42,111 @@ def _date_value(value):
         value = value.astimezone(timezone.utc).replace(tzinfo=None)
     return value
 
+EXCLUDED_DESCRIBE_KEYS = (
+    "globalIDFieldName",
+    "OIDFieldName",
+    "createdAtFieldName",
+    "creatorFieldName",
+    "editedAtFieldName",
+    "editorFieldName",
+)
 
-def _in_clause(arcpy, target_fc, id_field, values):
-    """Build `<id_field> IN (...)` for target_fc, with the field name delimited."""
-    field = arcpy.AddFieldDelimiters(target_fc, id_field)
+
+def split_changes(changes_df):
+    """Split a changeset into its INSERT, UPDATE and DELETE rows.
+
+    Args:
+        changes_df: A DataFrame with a ``__change__`` column.
+
+    Returns:
+        tuple: ``(inserts, updates, deletes)``, copies of the matching rows.
+        Rows with any other ``__change__`` value are dropped.
+
+    Raises:
+        ValueError: The frame has no ``__change__`` column.
+    """
+    if "__change__" not in changes_df.columns:
+        raise ValueError("A changeset needs a __change__ column.")
+    change = changes_df["__change__"]
+    return tuple(changes_df[change == kind].copy() for kind in ("INSERT", "UPDATE", "DELETE"))
+
+
+def delete_clause(field, values):
+    """Build ``<field> IN (...)``. Strings are quoted, numbers are not.
+
+    Args:
+        field (str): The field name, already delimited for the target
+            (``arcpy.AddFieldDelimiters``).
+        values: The ids to delete.
+    """
     return f"{field} IN ({','.join(_sql_literal(v) for v in values)})"
 
 
-def apply_changes(changes_sdf, target_fc, id_field):
+def excluded_fields(*describes):
+    """The lowercased GlobalID, OID and editor tracking field names to skip.
+
+    Args:
+        *describes: ``arcpy.da.Describe`` dicts. A missing or empty name is
+            ignored, so a table without editor tracking is fine.
+    """
+    names = set()
+    for desc in describes:
+        for key in EXCLUDED_DESCRIBE_KEYS:
+            name = desc.get(key)
+            if name:
+                names.add(name.lower())
+    return names
+
+
+def _import_arcpy():
+    """Import arcpy, or raise an ImportError that says where it comes from."""
+    try:
+        import arcpy
+    except ImportError as e:
+        raise ImportError(
+            "apply_changes needs arcpy, which comes with ArcGIS Pro or ArcGIS "
+            "Enterprise and is not on PyPI. Run it in an ArcGIS Pro Python "
+            "environment (or a clone of one)."
+        ) from e
+    return arcpy
+
+
+def apply_changes(changes_sdf, target_fc, id_field) -> ApplyChangesResult:
     """Apply a changeset (INSERT, UPDATE and DELETE rows) to a feature class.
+
+    Needs arcpy (ArcGIS Pro or ArcGIS Enterprise) and the arcgis package.
+
+    Args:
+        changes_sdf: A spatially enabled DataFrame with a ``__change__``
+            column, such as ``response.sdf`` from a changeset query.
+        target_fc (str): The feature class to change.
+        id_field (str): The field that matches changeset rows to target rows.
 
     Rows are matched on id_field. An empty changeset does nothing.
     Date fields may hold strings (ISO 8601) or datetimes, so a changeset
     from kapipy 0.4 or 0.5 can be applied.
 
+    Returns:
+        ApplyChangesResult: How many rows were inserted, updated and deleted.
+
     Raises:
+        ImportError: arcpy is not installed.
+        BackendUnavailable: arcgis is not installed or fails to import.
         ValueError: target_fc does not exist.
     """
 
-    require_arcgis(ImportError, "The arcgis package is required.")
-    if not has_arcpy:
-        raise ImportError("The arcpy package is required.")
-
-    import arcpy
+    arcpy = _import_arcpy()
+    get_backend("arcgis")
 
     if changes_sdf.empty:
         logger.info("No changes were returned.")
-        return
+        return ApplyChangesResult()
 
     if not arcpy.Exists(target_fc):
         raise ValueError(f"Target feature class does not exist: {target_fc}")
 
-    target_desc = arcpy.da.Describe(target_fc)
-
-    inserts = changes_sdf[changes_sdf["__change__"] == "INSERT"].copy()
-    updates = changes_sdf[changes_sdf["__change__"] == "UPDATE"].copy()
-    deletes = changes_sdf[changes_sdf["__change__"] == "DELETE"].copy()
+    inserts, updates, deletes = split_changes(changes_sdf)
+    result = ApplyChangesResult()
 
     if not inserts.empty:
         logger.info(f"Processing {len(inserts)} inserts.")
@@ -85,78 +157,59 @@ def apply_changes(changes_sdf, target_fc, id_field):
             schema_type="NO_TEST",
         )
         arcpy.management.Delete(inserts_fc)
+        result.inserted = len(inserts)
 
     if not updates.empty:
         logger.info(f"Processing {len(updates)} updates")
-        #processUpdates(updates, target_fc, id_field)
-
-        source_fc = updates.spatial.to_featureclass(os.path.join("memory", "updates"))
-
-        source_desc = arcpy.da.Describe(source_fc)        
-
-        source_fields = [field.name.lower() for field in source_desc.get("fields")]
-        target_fields = [field.name.lower() for field in target_desc.get("fields")]
-
-        # Exclude the GlobalID, OID and editor tracking fields
-        exclude_fields = [
-            source_desc.get("globalIDFieldName").lower(),
-            source_desc.get("OIDFieldName").lower(),
-            source_desc.get("createdAtFieldName").lower(),
-            source_desc.get("creatorFieldName").lower(),
-            source_desc.get("editedAtFieldName").lower(),
-            source_desc.get("editorFieldName").lower(),
-            target_desc.get("globalIDFieldName").lower(),
-            target_desc.get("OIDFieldName").lower(),
-            target_desc.get("createdAtFieldName").lower(),
-            target_desc.get("creatorFieldName").lower(),
-            target_desc.get("editedAtFieldName").lower(),
-            target_desc.get("editorFieldName").lower(),
-        ]
-        
-        source_fields = [f for f in source_fields if f.lower() not in exclude_fields]
-        target_fields = [f for f in target_fields if f.lower() not in exclude_fields]
-
-        # Identify date fields
-        date_fields = [
-            f.name.lower() for f in target_desc.get("fields") if f.type == "Date"
-        ]
-
-        # Store rows to be updated in a dictionary keyed by the record id
-        updates_dict = {}
-        with arcpy.da.SearchCursor(in_table=source_fc, field_names=source_fields) as cursor:
-            for row in cursor:
-                record_id = row[source_fields.index(id_field)]
-                updates_dict[record_id] = row
-        del cursor
-
-        # Use a single UpdateCursor to apply updates in bulk
-        with arcpy.da.UpdateCursor(
-            in_table=target_fc, field_names=target_fields
-        ) as updateCursor:
-            for r in updateCursor:
-                record_id = r[target_fields.index(id_field)]
-                if record_id in updates_dict:                    
-                    row = updates_dict[record_id]
-                    for field in target_fields:
-                        val = row[source_fields.index(field)] if field in source_fields else None 
-                        if val is None:
-                            continue
-                        if field in date_fields:
-                            r[target_fields.index(field)] = _date_value(val)
-                        else:
-                            r[target_fields.index(field)] = val
-                    updateCursor.updateRow(r)
-        del updateCursor
-        arcpy.management.Delete(source_fc)
+        result.updated = _apply_updates(arcpy, updates, target_fc, id_field)
 
     if not deletes.empty:
         logger.info(f"Processing {len(deletes)} deletes")
-        where_clause = _in_clause(arcpy, target_fc, id_field, deletes[id_field])
+        where_clause = delete_clause(
+            arcpy.AddFieldDelimiters(target_fc, id_field), deletes[id_field]
+        )
         target_layer = arcpy.management.MakeFeatureLayer(
             target_fc, "target_layer", where_clause=where_clause
         )
-
+        result.deleted = int(arcpy.management.GetCount(target_layer)[0])
         arcpy.management.DeleteRows(target_layer)
-        arcpy.Delete_management(target_layer)
+        arcpy.management.Delete(target_layer)
 
-    logger.info("Finished applying changes.")
+    logger.info(f"Finished applying changes: {result}.")
+    return result
+
+
+def _apply_updates(arcpy, updates, target_fc, id_field):
+    """Write the UPDATE rows onto target_fc; return how many rows changed."""
+    source_fc = updates.spatial.to_featureclass(os.path.join("memory", "updates"))
+    source_desc = arcpy.da.Describe(source_fc)
+    target_desc = arcpy.da.Describe(target_fc)
+    exclude = excluded_fields(source_desc, target_desc)
+
+    source_fields = [f.name.lower() for f in source_desc.get("fields") if f.name.lower() not in exclude]
+    target_fields = [f.name.lower() for f in target_desc.get("fields") if f.name.lower() not in exclude]
+    date_fields = {f.name.lower() for f in target_desc.get("fields") if f.type == "Date"}
+
+    # Rows to apply, keyed by record id
+    updates_dict = {}
+    with arcpy.da.SearchCursor(in_table=source_fc, field_names=source_fields) as cursor:
+        for row in cursor:
+            updates_dict[row[source_fields.index(id_field)]] = row
+
+    updated = 0
+    with arcpy.da.UpdateCursor(in_table=target_fc, field_names=target_fields) as cursor:
+        for r in cursor:
+            row = updates_dict.get(r[target_fields.index(id_field)])
+            if row is None:
+                continue
+            for i, field in enumerate(target_fields):
+                if field not in source_fields:
+                    continue
+                val = row[source_fields.index(field)]
+                if val is None:
+                    continue
+                r[i] = _date_value(val) if field in date_fields else val
+            cursor.updateRow(r)
+            updated += 1
+    arcpy.management.Delete(source_fc)
+    return updated

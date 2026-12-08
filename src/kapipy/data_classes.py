@@ -838,3 +838,11 @@ class BaseItem(ABC):
 
     def __repr__(self):
         return f"BaseItem(id={self.id!r}, type={self.type!r}, title={self.title!r}, kind={self.kind!r})"
+
+@dataclass
+class ApplyChangesResult:
+    """What `kapipy.helpers.apply_changes` did: rows inserted, updated and deleted."""
+
+    inserted: int = 0
+    updated: int = 0
+    deleted: int = 0
