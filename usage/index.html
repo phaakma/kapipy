@@ -14,7 +14,7 @@
         <link rel="prev" href="..">
       
       
-        <link rel="next" href="../reference/">
+        <link rel="next" href="../examples/">
       
       
       <link rel="icon" href="../assets/images/favicon.png">
@@ -269,6 +269,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="../examples/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Examples
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="../reference/" class="md-tabs__link">
         
   
@@ -295,6 +314,25 @@
     
   
   FAQ
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
 
       </a>
     </li>
@@ -460,9 +498,9 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#arcgis" class="md-nav__link">
+  <a href="#arcgis-pro-and-arcgis-server" class="md-nav__link">
     <span class="md-ellipsis">
-      ArcGIS
+      ArcGIS Pro and ArcGIS Server
     </span>
   </a>
   
@@ -479,6 +517,15 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#changes-in-043-that-may-affect-you" class="md-nav__link">
+    <span class="md-ellipsis">
+      Changes in 0.4.3 that may affect you
+    </span>
+  </a>
   
 </li>
       
@@ -626,6 +673,28 @@
   
   
     <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Examples
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../reference/" class="md-nav__link">
         
   
@@ -654,6 +723,28 @@
   
   <span class="md-ellipsis">
     FAQ
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Changelog
     
   </span>
   
@@ -722,9 +813,9 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#arcgis" class="md-nav__link">
+  <a href="#arcgis-pro-and-arcgis-server" class="md-nav__link">
     <span class="md-ellipsis">
-      ArcGIS
+      ArcGIS Pro and ArcGIS Server
     </span>
   </a>
   
@@ -741,6 +832,15 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#changes-in-043-that-may-affect-you" class="md-nav__link">
+    <span class="md-ellipsis">
+      Changes in 0.4.3 that may affect you
+    </span>
+  </a>
   
 </li>
       
@@ -895,16 +995,29 @@
 <h1 id="usage-guide">Usage Guide<a class="headerlink" href="#usage-guide" title="Permanent link">&para;</a></h1>
 <p>This guide walks you through the main ways to use the <code>kapipy</code> package to query and download data from the LINZ Data Service via Koordinates.</p>
 <h2 id="installation-notes">Installation Notes<a class="headerlink" href="#installation-notes" title="Permanent link">&para;</a></h2>
-<p>Kapipy is designed to use either GeoPandas or the ArcGIS API for Python, returning and reading data as either a GeoDataFrame or a Spatially Enabled DataFrame respectively.  Neither package is defined as a requirement of kapipy, as users may choose to use one over the other and may not want the other automatically installed.  </p>
-<p>This means you need to manually install one of either <strong>geopandas</strong> or <strong>arcgis</strong> into your Python environment.</p>
-<h3 id="arcgis">ArcGIS<a class="headerlink" href="#arcgis" title="Permanent link">&para;</a></h3>
-<p>If you are an ArcGIS user, cloning the default conda environment from ArcGIS Pro or ArcGIS Server should be sufficient, and you just need to install kapipy. If you choose to start with a blank environment and do not intend to install arcpy, you may need to install the following:<br />
-- pyproj<br />
-- shapely<br />
-- pyshp  </p>
+<p>Kapipy is designed to use either GeoPandas or the ArcGIS API for Python, returning and reading data as either a GeoDataFrame or a Spatially Enabled DataFrame respectively.  Neither package is a required dependency, as users may choose one over the other and may not want the other installed automatically.  </p>
+<p>Install kapipy with the extra for the package you want:</p>
+<div class="codehilite"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>kapipy<span class="o">[</span>geopandas<span class="o">]</span><span class="w">   </span><span class="c1"># installs geopandas&gt;=1.0</span>
+pip<span class="w"> </span>install<span class="w"> </span>kapipy<span class="o">[</span>arcgis<span class="o">]</span><span class="w">      </span><span class="c1"># installs arcgis&gt;=2.4 and pandas&lt;3.1</span>
+</code></pre></div>
+
+<p>The <code>arcgis</code> extra pins <code>pandas&lt;3.1</code> because arcgis 2.4.x does not import with pandas 3.1 or later.</p>
+<h3 id="arcgis-pro-and-arcgis-server">ArcGIS Pro and ArcGIS Server<a class="headerlink" href="#arcgis-pro-and-arcgis-server" title="Permanent link">&para;</a></h3>
+<p>Clone the default conda environment from ArcGIS Pro or ArcGIS Server and install <strong>plain <code>kapipy</code></strong> into the clone:</p>
+<div class="codehilite"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>kapipy
+</code></pre></div>
+
+<p>Do not install <code>kapipy[arcgis]</code> into a Pro clone: pip would try to replace the conda-managed arcgis and pandas. Never install anything into the default <code>arcgispro-py3</code> environment.</p>
 <h3 id="jupyter-notebooks">Jupyter Notebooks<a class="headerlink" href="#jupyter-notebooks" title="Permanent link">&para;</a></h3>
 <p>If you are starting with a clean Python environment and want to use Jupyter Notebooks (e.g. inside Visual Studio Code), then manually install these packages:<br />
 - ipykernel  </p>
+<h2 id="changes-in-043-that-may-affect-you">Changes in 0.4.3 that may affect you<a class="headerlink" href="#changes-in-043-that-may-affect-you" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong><code>apply_changes</code> raises on a missing target.</strong> <code>kapipy.helpers.apply_changes</code> raises <code>ValueError</code> when the target feature class does not exist, instead of logging an error and returning. A scheduled sync now fails loudly rather than doing nothing. An empty changeset is still a quiet no-op.</li>
+<li><strong>Crop layers are per portal.</strong> <code>gis.content.crop_layers</code> reads crop layers from the portal you connected to, not always from LINZ. Crop layer and crop feature ids must exist on that portal. <code>CropLayersManager.BASE_URL</code> is removed.</li>
+<li><strong><code>pyshp</code> is no longer installed.</strong> kapipy never used it. Install <code>pyshp</code> directly if your own code needs it.</li>
+</ul>
+<p>See the <a href="../changelog/">Changelog</a> for the full list.</p>
 <h2 id="connecting-to-the-various-open-data-portals">Connecting to the various open data portals<a class="headerlink" href="#connecting-to-the-various-open-data-portals" title="Permanent link">&para;</a></h2>
 <p>Import the GISK class and then create a connection.  </p>
 <p>LINZ, Stats NZ and LRIS have built in names for convenience. Alternatively, pass in the base URL.  </p>
@@ -982,7 +1095,7 @@ The <strong>to_time</strong> parameter is optional, and is the time up to which 
 </code></pre></div>
 
 <h3 id="query-with-a-spatial-filter">Query with a spatial filter<a class="headerlink" href="#query-with-a-spatial-filter" title="Permanent link">&para;</a></h3>
-<p>The <strong>filter_geometry</strong> argument can be passed in as a gdf or sdf.  </p>
+<p>The <strong>filter_geometry</strong> argument can be passed in as a gdf or sdf.   Any other type raises a <code>TypeError</code>.  </p>
 <p>It is recommended to only have one polygon geometry in the dataframe, and avoid complex geometries with lots of vertices. If your use case requires a complex polygon geometry that the API can't handle, consider making the query using the bbox extent and then doing a local intersect on the data afterwards to drop the features you don't want.   </p>
 <p>If there is more than one record in the dataframe, the records will be unioned into one geometry. The more records, the longer this will take which is why it is recommended to only have one record or at least minimise the number.    </p>
 <p>The following example will only return features that intersect the <strong>filter_geometry</strong> object.  </p>
@@ -996,7 +1109,7 @@ The <strong>to_time</strong> parameter is optional, and is the time up to which 
 </code></pre></div>
 
 <h3 id="query-using-a-spatial-filter-extent-bbox">Query using a spatial filter extent - bbox<a class="headerlink" href="#query-using-a-spatial-filter-extent-bbox" title="Permanent link">&para;</a></h3>
-<p>The <strong>bbox_geometry</strong> argument can be passed in as a gdf or sdf.  </p>
+<p>The <strong>bbox_geometry</strong> argument can be passed in as a gdf or sdf.   Any other type raises a <code>TypeError</code>.  </p>
 <p>If there is more than one record in the dataframe, the extent of all geometries is calculated. The more records, the longer this will take which is why it is recommended to only have one record or at least minimise the number.     </p>
 <p>The following example will only return features that intersect the bounding box extent of the <strong>bbox_geometry</strong> object.  </p>
 <div class="codehilite"><pre><span></span><code><span class="n">data</span> <span class="o">=</span> <span class="n">itm</span><span class="o">.</span><span class="n">query</span><span class="p">(</span>
@@ -1029,8 +1142,9 @@ Calling the download method of a JobResult object gives you the flexibility of s
 </code></pre></div>
 
 <h3 id="generate-an-export-using-a-spatial-filter">Generate an export using a spatial filter<a class="headerlink" href="#generate-an-export-using-a-spatial-filter" title="Permanent link">&para;</a></h3>
-<p>The <strong>filter_geometry</strong> argument can be passed in as a gdf, sdf or geojson.  </p>
+<p>The <strong>filter_geometry</strong> argument can be passed in as a gdf, sdf or geojson.   Any other type raises a <code>TypeError</code>.  </p>
 <p>It is recommended to only have one polygon geometry in the dataframe, and avoid complex geometries with lots of vertices. If there is more than one record in the dataframe, the records will be unioned into one geometry.  </p>
+<p>The geometry must be a Polygon or MultiPolygon. A GeoJSON dictionary must be in WGS84 (EPSG:4326). The export API accepts no more than 1,000 vertices, so a larger geometry raises a <code>ValueError</code>. kapipy sends the rings clockwise, as the export API requires, whatever their orientation in your data.  </p>
 <p>The following example will only return features that intersect the <strong>filter_geometry</strong> object.  </p>
 <div class="codehilite"><pre><span></span><code><span class="c1"># gdf</span>
 <span class="n">matamata_gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">&quot;../examples/matamata_piako.shp&quot;</span><span class="p">)</span>

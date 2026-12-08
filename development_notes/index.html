@@ -263,6 +263,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="../examples/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Examples
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="../reference/" class="md-tabs__link">
         
   
@@ -289,6 +308,25 @@
     
   
   FAQ
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
 
       </a>
     </li>
@@ -416,6 +454,28 @@
   
   
     <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Examples
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../reference/" class="md-nav__link">
         
   
@@ -444,6 +504,28 @@
   
   <span class="md-ellipsis">
     FAQ
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Changelog
     
   </span>
   
@@ -592,6 +674,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Tests">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#arcpy-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      arcpy gate
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -656,8 +753,7 @@
 <p>Recommend using the existing conda manager that comes installed with ArcGIS Pro or ArcGIS Server.<br />
 If using arcgis module but not arcpy installed, need to install:
 - pyproj
-- shapely<br />
-- pyshp</p>
+- shapely  </p>
 <p>Optionally pip install dotenv if wanting to use that.<br />
 If creating a blank conda environment (rather than cloning the default), and
 wanting to use Jupyter notebooks, install:
@@ -710,6 +806,12 @@ I'm not sure if the LINZ WFS endpoint is strictly equivalent with all other Koor
 </code></pre></div>
 
 <p>There is currently very limited test coverage. Any live tests require a "LINZ_API_KEY" entry to exist in a .env file in the root project folder.  </p>
+<h3 id="arcpy-gate">arcpy gate<a class="headerlink" href="#arcpy-gate" title="Permanent link">&para;</a></h3>
+<p>CI cannot install arcpy, so the suite (excluding live tests, including <code>arcpy</code>-marked tests) is run locally in the ArcGIS Pro clone env before each release, and in any PR that touches an arcpy path. From the repo root, in PowerShell:  </p>
+<div class="codehilite"><pre><span></span><code><span class="n">powershell</span> <span class="n">-ExecutionPolicy</span> <span class="n">Bypass</span> <span class="o">-File</span> <span class="n">scripts</span><span class="p">\</span><span class="n">arcpy-gate</span><span class="p">.</span><span class="n">ps1</span>
+</code></pre></div>
+
+<p>The script tests this checkout's <code>src</code> folder (even if the env has kapipy installed from elsewhere), installs nothing, and ends with a summary block to paste into the PR. It defaults to <code>%LOCALAPPDATA%\ESRI\conda\envs\arcgispro-py3-clone</code>; pass <code>-EnvPath</code> for another clone. Any further arguments go to pytest (for example <code>-x</code>). The clone needs <code>pytest</code>, <code>respx</code> and <code>python-dotenv</code>; install them into the clone, never into <code>arcgispro-py3</code> itself.  </p>
 <p>To manually test the current build in a conda ArcGIS environment, need to manually install the current build into that environment.<br />
 - Open the ArcGIS python command prompt.<br />
 - Activate the desired environment.<br />
@@ -721,41 +823,13 @@ I'm not sure if the LINZ WFS endpoint is strictly equivalent with all other Koor
 
 <h2 id="build-guidelines-and-processes">Build: Guidelines and Processes<a class="headerlink" href="#build-guidelines-and-processes" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Do all development work on the develop branch.  </li>
-<li>Push all commits to Github on develop.  </li>
-<li>When ready to create a release:</li>
-<li>
-<ul>
-<li>Increment the version in pyproject.toml and <strong>version</strong>.py  </li>
+<li>Do all development work on branches off <code>develop</code>, and merge them into <code>develop</code> by pull request.  </li>
+<li>Pushes and pull requests to <code>develop</code> and <code>main</code> run the test workflow.  </li>
+<li>Releases are published by hand as GitHub Releases, which runs the release workflow (build, test the wheel, publish to PyPI, deploy the docs). Do not publish from a local machine. The full procedure is in <code>RELEASING.md</code> at the repository root.  </li>
 </ul>
-</li>
-<li>
-<ul>
-<li>Create a pull request in Github across to the main branch.</li>
-</ul>
-</li>
-<li>
-<ul>
-<li>Create a release in main.  </li>
-</ul>
-</li>
-<li>This will trigger Github action which will build and publish to PyPi.  </li>
-</ul>
-<p>Pushing commits to develop branch in Github should trigger Github action to run pytest tests.  </p>
-<p>Uv commands to manually build and publish.  </p>
-<div class="codehilite"><pre><span></span><code>uv<span class="w"> </span>build<span class="w"> </span>--no-sources
-
-<span class="c1"># testpypi</span>
-uv<span class="w"> </span>publish<span class="w"> </span>--index<span class="w"> </span>testpypi
-
-<span class="c1"># or PyPi</span>
-uv<span class="w"> </span>publish<span class="w"> </span>--index<span class="w"> </span>pypi
-</code></pre></div>
-
 <h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
-<p>Documentation uses MkDocs to generate and publish documentation website using Github Pages.  </p>
-<p>Locally, run <code>uv run mkdocs build</code>  then <code>uv run mkdocs gh-deploy --clean</code>  </p>
-<p>This could probably be set up as a Github action. If the gh-deploy was run from a Github workflow, need to figure out a way to use secrets.GITHUB_TOKEN. Or does it need authentication at all? Maybe it just works from there?    </p>
+<p>Documentation uses MkDocs and is published to GitHub Pages by the release workflow, from the release tag only.  </p>
+<p>Locally, preview with <code>uv run mkdocs serve</code>, and check with <code>uv run mkdocs build --strict</code>. Do not run <code>mkdocs gh-deploy</code> by hand.  </p>
 <h2 id="enhancements">Enhancements<a class="headerlink" href="#enhancements" title="Permanent link">&para;</a></h2>
 <p>Should there be a max days for the changesets? Or would that be up to the user to enforce? I'm leaning towards that being up to the user.  </p>
 <p>Is there a way to obtain from the API ahead of time what the file geodatabase and feature class names will be?  </p>

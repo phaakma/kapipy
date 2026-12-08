@@ -2,30 +2,46 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
          <loc>https://phaakma.github.io/kapipy/</loc>
-         <lastmod>2025-10-25</lastmod>
+         <lastmod>2026-12-08</lastmod>
     </url>
     <url>
          <loc>https://phaakma.github.io/kapipy/about/</loc>
-         <lastmod>2025-10-25</lastmod>
+         <lastmod>2026-12-08</lastmod>
+    </url>
+    <url>
+         <loc>https://phaakma.github.io/kapipy/changelog/</loc>
+         <lastmod>2026-12-08</lastmod>
     </url>
     <url>
          <loc>https://phaakma.github.io/kapipy/development_notes/</loc>
-         <lastmod>2025-10-25</lastmod>
+         <lastmod>2026-12-08</lastmod>
     </url>
     <url>
          <loc>https://phaakma.github.io/kapipy/examples/</loc>
-         <lastmod>2025-10-25</lastmod>
+         <lastmod>2026-12-08</lastmod>
     </url>
     <url>
          <loc>https://phaakma.github.io/kapipy/faq/</loc>
-         <lastmod>2025-10-25</lastmod>
+         <lastmod>2026-12-08</lastmod>
     </url>
     <url>
          <loc>https://phaakma.github.io/kapipy/reference/</loc>
-         <lastmod>2025-10-25</lastmod>
+         <lastmod>2026-12-08</lastmod>
     </url>
     <url>
          <loc>https://phaakma.github.io/kapipy/usage/</loc>
-         <lastmod>2025-10-25</lastmod>
+         <lastmod>2026-12-08</lastmod>
+    </url>
+    <url>
+         <loc>https://phaakma.github.io/kapipy/adr/0001-changeset-baseline-chaining/</loc>
+         <lastmod>2026-12-08</lastmod>
+    </url>
+    <url>
+         <loc>https://phaakma.github.io/kapipy/adr/0002-feature-table-backend-seam/</loc>
+         <lastmod>2026-12-08</lastmod>
+    </url>
+    <url>
+         <loc>https://phaakma.github.io/kapipy/adr/0003-public-surface-and-deprecation-policy/</loc>
+         <lastmod>2026-12-08</lastmod>
     </url>
 </urlset>
