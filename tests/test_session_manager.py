@@ -122,6 +122,7 @@ def test_kapipy_error_family():
     assert issubclass(ce.UnknownItemTypeError, ce.KapipyError)
     assert issubclass(ce.HTTPError, ce.KapipyError)
     assert issubclass(ce.TransportError, ce.ServerError)
+    assert issubclass(ce.RateLimited, ce.ServerError)
     # Message-only construction, as existing call sites use it, still works.
     assert str(ce.BadRequest("plain")) == "plain"
 

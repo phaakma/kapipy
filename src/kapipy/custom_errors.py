@@ -10,7 +10,7 @@ failures raise a subclass of `HTTPError` chosen from the response status:
 | 400 | `BadRequest` |
 | 401, 403 | `Unauthorized` |
 | 404 | `NotFound` |
-| 429 | `RateLimited` |
+| 429 | `RateLimited`, a `ServerError` |
 | 5xx and other error statuses | `ServerError` |
 | no response (network error, timeout) | `TransportError`, a `ServerError` |
 
@@ -65,9 +65,15 @@ class NotFound(HTTPError):
     """Exception raised for HTTP 404 Not Found errors."""
 
 
-class RateLimited(HTTPError):
+class ServerError(HTTPError):
+    """Exception raised for HTTP 5xx errors and other unexpected error statuses."""
+
+
+class RateLimited(ServerError):
     """
     Exception raised for HTTP 429 Too Many Requests errors.
+
+    It is a `ServerError`, so `except ServerError` catches it.
 
     Attributes:
         retry_after (float | None): Seconds the server asked the client to wait,
@@ -77,10 +83,6 @@ class RateLimited(HTTPError):
     def __init__(self, message: str, *, retry_after: float | None = None, **kwargs) -> None:
         super().__init__(message, **kwargs)
         self.retry_after = retry_after
-
-
-class ServerError(HTTPError):
-    """Exception raised for HTTP 5xx errors and other unexpected error statuses."""
 
 
 class TransportError(ServerError):

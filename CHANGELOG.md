@@ -12,13 +12,9 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - `GISK.close()` and context-manager support (`with GISK(...) as gis:`), which close the GISK's HTTP client.
 - `GISK(timeout=...)` sets the HTTP timeout. The default is `httpx.Timeout(connect=15, read=90, write=30, pool=10)`. `GISK(transport=...)` (keyword-only) passes an `httpx` transport to the client, for example `httpx.MockTransport` in tests.
 - `KapipyError`, the base class of every exception kapipy raises on purpose: `HTTPError` and its subclasses, `ExportError` and `UnknownItemTypeError`.
-- `RateLimited` (HTTP 429, with a `retry_after` attribute) and `TransportError` (a network error or timeout, with no response). `TransportError` is a subclass of `ServerError`, so `except ServerError` still catches it.
+- `RateLimited` (HTTP 429, with a `retry_after` attribute) and `TransportError` (a network error or timeout, with no response). Both are subclasses of `ServerError`, so `except ServerError` catches them.
 - Every `HTTPError` carries `status`, `url` (which never contains the API key) and `body`, the first 500 characters of the response.
 - A Deprecations page in the documentation. Each deprecation warning links to its row.
-
-### Deprecated
-
-- `GISK.get` emits a `DeprecationWarning` and will be removed in 1.0.0. Use `GISK.content` and the item methods instead.
 
 ### Changed
 
@@ -27,14 +23,6 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - Requests send the User-Agent `kapipy/<version> httpx/<version>`.
 - (internal) One HTTP path (B20, findings 25 and 1). `SessionManager` holds one lazily created `httpx.Client` per `GISK`. `wfs_utils`, `export` and `JobResult` take the session instead of the API key, and the module-level client in `wfs_utils` is gone. An origin-scoped `httpx.Auth` adds the key only to requests for the portal's own scheme, host and port, so a download redirected to file storage, or a URL on another host, never receives it. A job download is now one streamed GET through the session, where before it fetched the file once and then streamed it again. The WFS page retry (tenacity) now retries on `TransportError`, until B21 replaces it.
 - (internal) A deprecation helper with one message template, and a test that every anchor it uses exists on the Deprecations page.
-
-### Fixed
-
-- (internal) `mkdocs.yml` watches `src/kapipy` instead of the Windows-only `src\kapipy`, which stopped the 0.4.3 release workflow's docs deploy on Linux. The 0.4.3 docs were deployed by hand from the tag.
-- No more `DeprecationWarning` from `datetime.utcnow()` (Python 3.12+) when querying or exporting, or from `shapely.ops.transform()` (shapely 2.2+) when reprojecting a spatially enabled DataFrame filter without arcpy. The results are unchanged.
-
-### Changed
-
 - (internal) The test workflow also runs `mkdocs build --strict` on Linux.
 - (internal) CI rework (B17). `ci.yml` replaces `test-develop.yml`: it builds the sdist and wheel once, and each test job installs `kapipy[<extra>]` from the wheel with the locked dependencies (`uv sync --extra`, no more `uv add`): core and geopandas on Python 3.10 and 3.13, arcgis (no arcpy) on 3.11 and 3.13 on Ubuntu and 3.13 on Windows. It also runs `ruff check` and the docs build, on pushes and PRs to `develop` and `main`. The release workflow runs this matrix on the wheel it publishes, through `workflow_call`.
 - (internal) The lock file pins arcgis 2.4.4 (and so pandas 3.0) on Python 3.11+, through a `[tool.uv]` constraint. arcgis 2.4.3 cannot import `GeoAccessor` on Python 3.12+ (it imports `distutils`). Python 3.10 keeps pandas 2.3. Package metadata is unchanged.
@@ -44,6 +32,15 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 - (internal) Characterisation tests (B18) pin what `query()` returns as `.df`, `.gdf` and `.sdf` (columns, logical dtypes, CRS and row count) and the CQL sent for `bbox_geometry=` and `filter_geometry=`, against recorded LINZ responses: rail stations (EPSG:2193), a table, and a layer in EPSG:4326. The fixtures are in `tests/fixtures/linz/`, and a live test with `--record-fixtures` re-records them.
 - (internal) Characterisation tests (B19) pin the JSON body `export()` sends (items, formats, CRS and the clockwise WGS84 extent), the changeset request `query()` sends (`-changeset` type name, `viewparams` window, default `to_time`, `from_time="AUDIT_MANAGER"`), and every column of the audit record for queries, changesets and exports. Export and changeset requests get canned answers; the item metadata is replayed from the recorded LINZ fixtures.
 - (internal) GitHub Actions moved to versions that run on Node.js 24: `actions/checkout@v5`, `actions/setup-python@v6`, `actions/upload-artifact@v6`, `actions/download-artifact@v7` and `astral-sh/setup-uv@v7`.
+
+### Deprecated
+
+- `GISK.get` emits a `DeprecationWarning` and will be removed in 1.0.0. Use `GISK.content` and the item methods instead.
+
+### Fixed
+
+- (internal) `mkdocs.yml` watches `src/kapipy` instead of the Windows-only `src\kapipy`, which stopped the 0.4.3 release workflow's docs deploy on Linux. The 0.4.3 docs were deployed by hand from the tag.
+- No more `DeprecationWarning` from `datetime.utcnow()` (Python 3.12+) when querying or exporting, or from `shapely.ops.transform()` (shapely 2.2+) when reprojecting a spatially enabled DataFrame filter without arcpy. The results are unchanged.
 
 ## [0.4.3] - 2026-12-08
 
