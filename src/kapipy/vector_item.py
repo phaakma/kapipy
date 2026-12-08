@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Union
 import logging
 
@@ -38,6 +39,7 @@ class VectorItem(BaseItem):
         out_sr: int = None,
         out_fields: str | list[str] = None,
         result_record_count: int = None,
+        overlap: timedelta = None,
         bbox: str = None,
         bbox_geometry: Union["gpd.GeoDataFrame", "pd.DataFrame"] = None,
         filter_geometry: Union["gpd.GeoDataFrame", "pd.DataFrame"] = None,
@@ -48,6 +50,14 @@ class VectorItem(BaseItem):
         Executes a WFS query on the item.
 
         Parameters:
+            from_time (str, optional): The start of a changeset window, ISO 8601 in UTC, or
+                "AUDIT_MANAGER" to continue from the latest baseline: the last successful,
+                uncapped query of this item with the same filter. With no baseline, a full
+                query runs; check ``response.is_changeset``.
+            to_time (str, optional): The end of a changeset window. Defaults to now, in UTC.
+            overlap (datetime.timedelta, optional): Only with from_time="AUDIT_MANAGER":
+                starts the window this much earlier, to allow for ingestion lag. Some
+                changes are then returned twice.
             cql_filter (str, optional): The CQL filter to apply to the query.
             out_sr (int, optional): The spatial reference system code to use for the query.
             out_fields (str, list of strings, optional): Attribute fields to include in the response.
@@ -147,6 +157,7 @@ class VectorItem(BaseItem):
             srs_name=f"EPSG:{out_sr}",
             bbox=bbox,
             out_sr=out_sr,
+            overlap=overlap,
         )
 
     def __str__(self) -> str:

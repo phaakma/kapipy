@@ -1,6 +1,6 @@
 import logging
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Dict, Any, Union
 from abc import ABC, abstractmethod
 import re
@@ -10,7 +10,10 @@ from .wfs_response import WFSResponse
 from .wfs_utils import WFS_REQUEST_HEADERS, download_wfs_data, wfs_request_params
 from ._query import (
     build_audit_record,
+    base_type_name,
+    filter_signature,
     resolve_changeset_window,
+    utc_now,
     type_name_for,
 )
 from .conversion import (
@@ -465,24 +468,33 @@ class BaseItem(ABC):
         srs_name: str | None = None,
         bbox: str | None = None,
         out_sr: int | None = None,
+        overlap: timedelta | None = None,
     ) -> WFSResponse:
         """
         Runs a WFS query on the item: the template method behind ``query()``.
 
-        It resolves the changeset window, chooses the type name, downloads the
-        features, writes the audit record after a successful download, and
-        returns a ``WFSResponse``. ``srs_name``, ``bbox`` and ``out_sr`` are
+        It resolves the changeset window (for ``AUDIT_MANAGER``, from the latest
+        baseline with the same filter signature), chooses the type name,
+        downloads the features, writes the audit record after a successful
+        download, and returns a ``WFSResponse``. ``srs_name``, ``bbox`` and ``out_sr`` are
         passed on only when given, so a table keeps the download's defaults.
         """
+        # The signature uses the final CQL and bbox, so it is computed from the
+        # same values the download sends.
+        final_cql = wfs_kwargs.get("cql_filter", cql_filter)
+        final_bbox = wfs_kwargs.get("bbox", bbox)
+        signature = filter_signature(base_type_name(self.type, self.id), final_cql, final_bbox)
+
         window = resolve_changeset_window(
             from_time,
             to_time,
             item_id=self.id,
             supports_changesets=self.supports_changesets,
             audit_enabled=lambda: self._audit.enabled,
-            latest_request_time=lambda: self._audit.get_latest_request_for_item(
-                item_id=self.id,
-            ).get("request_time"),
+            baseline_window_end=lambda: self._audit.get_baseline_window_end(
+                item_id=self.id, filter_signature=signature
+            ),
+            overlap=overlap,
         )
 
         # One set of arguments feeds both the download and the audit record.
@@ -499,11 +511,15 @@ class BaseItem(ABC):
         if bbox is not None:
             download_args["bbox"] = bbox
 
-        request_time = datetime.now(timezone.utc).replace(tzinfo=None)
+        # A full query covers changes up to the moment before its first page.
+        started = utc_now()
+        window_end = window.window_end if window.is_changeset else started
         downloaded = download_wfs_data(
             url=self._wfs_url, session=self._session, **download_args
         )
 
+        # A capped fetch, or one whose window end is unknown, is never a baseline.
+        is_baseline = result_record_count is None and window_end is not None
         record = build_audit_record(
             item_id=self.id,
             item_kind=self.kind,
@@ -512,9 +528,12 @@ class BaseItem(ABC):
             url=self._wfs_url,
             headers=WFS_REQUEST_HEADERS,
             wfs_params=wfs_request_params(**download_args),
-            request_time=request_time,
+            request_time=started.replace(tzinfo=None),
             total_features=downloaded.get("totalFeatures"),
+            window_end=window_end,
+            filter_signature=signature if is_baseline else None,
         )
+        # Written only after a successful download.
         self._audit.add_request_record(**asdict(record))
 
         response_args = {} if out_sr is None else {"out_sr": out_sr}

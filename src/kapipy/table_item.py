@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 import logging
 
@@ -26,12 +27,21 @@ class TableItem(BaseItem):
         cql_filter: str = None,
         out_fields: str | list[str] = None,
         result_record_count: int = None,
+        overlap: timedelta = None,
         **kwargs: Any
         ) -> "WFSResponse":
         """
         Executes a WFS query on the item.
 
         Parameters:
+            from_time (str, optional): The start of a changeset window, ISO 8601 in UTC, or
+                "AUDIT_MANAGER" to continue from the latest baseline: the last successful,
+                uncapped query of this item with the same filter. With no baseline, a full
+                query runs; check ``response.is_changeset``.
+            to_time (str, optional): The end of a changeset window. Defaults to now, in UTC.
+            overlap (datetime.timedelta, optional): Only with from_time="AUDIT_MANAGER":
+                starts the window this much earlier, to allow for ingestion lag. Some
+                changes are then returned twice.
             cql_filter (str, optional): The CQL filter to apply to the query.
             **kwargs: Additional parameters for the WFS query.
 
@@ -50,6 +60,7 @@ class TableItem(BaseItem):
             out_fields=out_fields,
             result_record_count=result_record_count,
             wfs_kwargs=kwargs,
+            overlap=overlap,
         )
 
     def __repr__(self) -> str:

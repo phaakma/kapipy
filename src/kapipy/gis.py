@@ -301,15 +301,28 @@ class GISK:
 
     def reset(self) -> None:
         """
-        Resets the GISK instance. 
+        Resets the GISK instance.
         This is useful if the API key
         or other configurations change.
+
+        The content manager is rebuilt. The audit manager is rebuilt with the
+        same settings (enabled, folder, retain_data); the audit database is
+        left alone.
 
         Returns:
             None
         """
 
         self._content_manager = None
+        old_audit = self._audit_manager
+        if old_audit is not None:
+            # A new AuditManager with the same settings; the database is left alone.
+            from .audit_manager import AuditManager
+
+            self._audit_manager = AuditManager()
+            self._audit_manager.enabled = old_audit.enabled
+            self._audit_manager.folder = old_audit.folder
+            self._audit_manager.retain_data = old_audit.retain_data
         logger.info("GISK instance reset.")
 
     def __repr__(self) -> str:
