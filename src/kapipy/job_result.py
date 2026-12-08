@@ -100,6 +100,7 @@ class JobResult:
         download_completed_at (float): The timestamp when the download completed.
         download_resolved_url (str): The final resolved URL after redirects.
         download_checksum (str | None): The SHA256 checksum of the downloaded file.
+        download_error (Exception | None): Set by ContentManager.download when this job failed in a batch.
     """
 
     def __init__(
