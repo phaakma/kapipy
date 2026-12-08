@@ -72,6 +72,7 @@ nav:
   - Usage: usage.md
   - Examples: examples.md
   - API Reference: reference.md
+  - Changesets & audit: changesets.md
   - Errors & logging: errors.md
   - Deprecations: deprecations.md
   - FAQ: faq.md  

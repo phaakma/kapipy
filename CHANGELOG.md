@@ -11,6 +11,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 
 - `GISK.close()` and context-manager support (`with GISK(...) as gis:`), which close the GISK's HTTP client.
 - `GISK(timeout=...)` sets the HTTP timeout. The default is `httpx.Timeout(connect=15, read=90, write=30, pool=10)`. `GISK(transport=...)` (keyword-only) passes an `httpx` transport to the client, for example `httpx.MockTransport` in tests.
+- A Changesets & audit documentation page: baselines and the filter signature, `response.is_changeset`, the one full query per item after the audit database migration, `overlap=` and the duplicate-INSERT risk, and the filtered-sync limitation (B31).
 - An Errors & logging documentation page: the `KapipyError` hierarchy, retries, and how to quieten httpx's request logging (B30).
 - `KapipyError`, the base class of every exception kapipy raises on purpose: `HTTPError` and its subclasses, `ExportError` and `UnknownItemTypeError`.
 - `RateLimited` (HTTP 429, with a `retry_after` attribute) and `TransportError` (a network error or timeout, with no response). `TransportError` is a subclass of `ServerError`, so `except ServerError` still catches it; `RateLimited` is a direct subclass of `HTTPError`.
