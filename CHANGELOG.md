@@ -5,6 +5,17 @@ All notable changes to kapipy are recorded in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Changes to internal modules are listed under **Changed** and tagged "(internal)".
 
+## Unreleased
+
+### Fixed
+
+- (internal) `mkdocs.yml` watches `src/kapipy` instead of the Windows-only `src\kapipy`, which stopped the 0.4.3 release workflow's docs deploy on Linux. The 0.4.3 docs were deployed by hand from the tag.
+
+### Changed
+
+- (internal) The test workflow also runs `mkdocs build --strict` on Linux.
+- (internal) GitHub Actions moved to versions that run on Node.js 24: `actions/checkout@v5`, `actions/setup-python@v6`, `actions/upload-artifact@v6`, `actions/download-artifact@v7` and `astral-sh/setup-uv@v7`.
+
 ## [0.4.3] - 2026-12-08
 
 ### Added
