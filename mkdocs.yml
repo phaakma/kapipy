@@ -65,7 +65,7 @@ markdown_extensions:
   - pymdownx.snippets:
       check_paths: true
 watch:
-  - src\kapipy
+  - src/kapipy
 
 nav:
   - Home: index.md
