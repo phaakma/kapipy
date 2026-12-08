@@ -1,0 +1,642 @@
+{
+ "item_id": "50318",
+ "description": "NZ Railway Station Points: a vector layer, native EPSG:2193",
+ "exchanges": [
+  {
+   "method": "GET",
+   "url": "https://data.linz.govt.nz/services/api/v1.x/data/?id=50318",
+   "form": null,
+   "status": 200,
+   "json": [
+    {
+     "id": 50318,
+     "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/",
+     "type": "layer",
+     "title": "NZ Rail Station Points (Topo, 1:50k)",
+     "first_published_at": "2011-05-22T06:04:42.159249Z",
+     "thumbnail_url": "https://tiles-cdn.koordinates.com/services/tiles/v4/thumbnail/layer=50318.451995,style=auto/1200x630.png",
+     "published_at": "2026-09-30T23:19:08.519011Z",
+     "featured_at": null,
+     "services": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/",
+     "user_capabilities": [
+      "can-star",
+      "can-export",
+      "can-spatial-query",
+      "can-view-data-table"
+     ],
+     "user_permissions": [
+      "find",
+      "view",
+      "download"
+     ]
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/",
+   "form": null,
+   "status": 200,
+   "json": {
+    "id": 50318,
+    "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/",
+    "type": "layer",
+    "title": "NZ Rail Station Points (Topo, 1:50k)",
+    "first_published_at": "2011-05-22T06:04:42.159249Z",
+    "thumbnail_url": "https://tiles-cdn.koordinates.com/services/tiles/v4/thumbnail/layer=50318.451995,style=auto/1200x630.png",
+    "published_at": "2026-09-30T23:19:08.519011Z",
+    "featured_at": null,
+    "services": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/",
+    "user_capabilities": [
+     "can-star",
+     "can-export",
+     "can-spatial-query",
+     "can-view-data-table"
+    ],
+    "user_permissions": [
+     "find",
+     "view",
+     "download"
+    ],
+    "description": "A point on a railway line used for the picking up and setting down of passengers or freight\n\nData Dictionary for rail_station_pnt: https://docs.topo.linz.govt.nz/data-dictionary/tdd-class-rail_station_pnt.html\n\nThis layer is a component of the Topo50 map series. The Topo50 map series provides topographic mapping for the New Zealand mainland, Chatham and New Zealand's offshore islands, at 1:50,000 scale.\n\nFurther information on Topo50: \nhttp://www.linz.govt.nz/topography/topo-maps/topo50",
+    "description_html": "<p>A point on a railway line used for the picking up and setting down of passengers or freight</p>\n<p>Data Dictionary for rail_station_pnt: <a href=\"https://docs.topo.linz.govt.nz/data-dictionary/tdd-class-rail_station_pnt.html\">docs.topo.linz.govt.nz/data-dictionary/tdd-class-r...</a></p>\n<p>This layer is a component of the Topo50 map series. The Topo50 map series provides topographic mapping for the New Zealand mainland, Chatham and New Zealand's offshore islands, at 1:50,000 scale.</p>\n<p>Further information on Topo50:<br>\n<a href=\"http://www.linz.govt.nz/topography/topo-maps/topo50\">www.linz.govt.nz/topography/topo-maps/topo50</a></p>",
+    "group": {
+     "id": 2005,
+     "url": "https://data.linz.govt.nz/services/api/v1.x/groups/2005/",
+     "name": "National Topographic Office",
+     "country": "NZ",
+     "org": "https://data.linz.govt.nz/services/api/v1.x/orgs/o3MzyVCb7p6JYVb/",
+     "type": "normal"
+    },
+    "publisher": "https://data.linz.govt.nz/services/api/v1.x/publishers/data.linz.govt.nz/",
+    "data": {
+     "storage": "classic",
+     "datasources": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/datasources/",
+     "fields": [
+      {
+       "name": "GEOMETRY",
+       "type": "geometry"
+      },
+      {
+       "name": "t50_fid",
+       "type": "bigint"
+      },
+      {
+       "name": "name_ascii",
+       "type": "string"
+      },
+      {
+       "name": "macronated",
+       "type": "string"
+      },
+      {
+       "name": "name",
+       "type": "string"
+      }
+     ],
+     "encoding": "utf-8",
+     "crs": {
+      "id": "EPSG:2193",
+      "url": "https://data.linz.govt.nz/services/api/v1.x/coordinate-systems/EPSG:2193/",
+      "name": "NZGD2000 / New Zealand Transverse Mercator 2000",
+      "kind": "projected",
+      "unit_horizontal": "metre",
+      "unit_vertical": "",
+      "url_external": "https://epsg.io/2193",
+      "component_horizontal": null,
+      "component_vertical": null,
+      "srid": 2193
+     },
+     "primary_key_fields": [
+      "t50_fid"
+     ],
+     "geometry_field": "GEOMETRY",
+     "geometry_type": "point",
+     "omitted_fields": [],
+     "tile_revision": 451995,
+     "feature_count": 174,
+     "extent": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         168.34507549494757,
+         -35.36073901363476
+        ],
+        [
+         178.02080184894365,
+         -35.36073901363476
+        ],
+        [
+         178.02080184894365,
+         -46.41182991173551
+        ],
+        [
+         168.34507549494757,
+         -46.41182991173551
+        ],
+        [
+         168.34507549494757,
+         -35.36073901363476
+        ]
+       ]
+      ]
+     },
+     "datasource_count": 1,
+     "change_summary": {
+      "inserted": 4,
+      "updated": 0,
+      "deleted": 4,
+      "schema_changes": {
+       "added": [],
+       "changed": [],
+       "removed": [],
+       "srid_changed": false,
+       "geometry_type_changed": false,
+       "primary_keys_changed": false
+      }
+     },
+     "source_summary": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/data/source-summary/",
+     "import_started_at": "2026-09-30T23:11:38.856779Z",
+     "import_ended_at": "2026-09-30T23:11:47.524523Z",
+     "import_log": {
+      "invalid_geometries": 0,
+      "messages": 0,
+      "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/data/import-log/"
+     },
+     "import_version": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/",
+     "update_available": false,
+     "sample": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/data/sample/",
+     "raster_resolution": null,
+     "empty_geometry_count": 0,
+     "has_z": false,
+     "export_formats": [
+      {
+       "name": "Shapefile",
+       "mimetype": "application/x-zipped-shp"
+      },
+      {
+       "name": "MapInfo TAB",
+       "mimetype": "application/x-ogc-mapinfo_file"
+      },
+      {
+       "name": "MapInfo MIF",
+       "mimetype": "application/x-ogc-mapinfo_file+mif"
+      },
+      {
+       "name": "CSV",
+       "mimetype": "text/csv"
+      },
+      {
+       "name": "GeoPackage / SQLite",
+       "mimetype": "application/x-ogc-gpkg"
+      },
+      {
+       "name": "GeoParquet",
+       "mimetype": "application/vnd.apache.parquet"
+      },
+      {
+       "name": "Geodatabase",
+       "mimetype": "applicaton/x-ogc-filegdb"
+      },
+      {
+       "name": "KML",
+       "mimetype": "application/vnd.google-earth.kml+xml"
+      },
+      {
+       "name": "DWG",
+       "mimetype": "image/vnd.dwg"
+      },
+      {
+       "name": "PDF",
+       "mimetype": "application/pdf"
+      }
+     ],
+     "bands": null
+    },
+    "url_html": "https://data.linz.govt.nz/layer/50318-nz-rail-station-points-topo-150k/",
+    "url_canonical": "https://data.linz.govt.nz/layer/50318-nz-rail-station-points-topo-150k/",
+    "published_version": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/",
+    "this_version": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/",
+    "kind": "vector",
+    "categories": [
+     {
+      "name": "Transport",
+      "slug": "transport",
+      "key": "topographic/nz-topo-50-data/transport",
+      "url": "https://data.linz.govt.nz/services/api/v1.x/categories/topographic/nz-topo-50-data/transport/",
+      "ancestors": [
+       {
+        "name": "Topographic",
+        "slug": "topographic",
+        "key": "topographic",
+        "url": "https://data.linz.govt.nz/services/api/v1.x/categories/topographic/"
+       },
+       {
+        "name": "NZ Topo 50 Data",
+        "slug": "nz-topo-50-data",
+        "key": "topographic/nz-topo-50-data",
+        "url": "https://data.linz.govt.nz/services/api/v1.x/categories/topographic/nz-topo-50-data/"
+       }
+      ]
+     }
+    ],
+    "tags": [
+     "New Zealand"
+    ],
+    "collected_at": null,
+    "created_at": "2011-05-22T06:04:42.159249Z",
+    "license": {
+     "id": 171,
+     "title": "Creative Commons Attribution 4.0 International",
+     "type": "cc-by",
+     "jurisdiction": "",
+     "version": "4.0",
+     "url": "https://data.linz.govt.nz/services/api/v1.x/licenses/171/",
+     "url_html": "https://data.linz.govt.nz/license/attribution-4-0-international/",
+     "url_fulltext": "https://data.linz.govt.nz/services/api/v1.x/licenses/171/fulltext/"
+    },
+    "metadata": {
+     "resource": "https://data.linz.govt.nz/services/api/v1.x/sources/126603/metadata-resources/2993/",
+     "native": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/metadata/",
+     "iso": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/metadata/iso/",
+     "dc": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/metadata/dc/"
+    },
+    "elevation_field": "",
+    "styles": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/styles/",
+    "client_styles": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/client-styles/",
+    "default_style": null,
+    "attachments": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/attachments/",
+    "settings": {
+     "is_pinned": null,
+     "feedback_enabled": true,
+     "is_source_mirror": false
+    },
+    "repository": {
+     "id": "a3D9Vvx",
+     "full_name": "linz/nz-rail-station-points-topo-150k",
+     "url": "https://data.linz.govt.nz/services/api/v1.x/repos/linz/nz-rail-station-points-topo-150k/",
+     "clone_location_ssh": "kart@data.koordinates.com:linz/nz-rail-station-points-topo-150k",
+     "clone_location_https": "https://data.koordinates.com/linz/nz-rail-station-points-topo-150k",
+     "type": "repo",
+     "title": "NZ Rail Station Points (Topo, 1:50k)",
+     "first_published_at": "2023-08-09T00:40:07.069256Z",
+     "published_at": null,
+     "settings": {
+      "feedback_enabled": true
+     },
+     "user_capabilities": [
+      "can-star",
+      "can-clone"
+     ],
+     "user_permissions": [
+      "find",
+      "view",
+      "download"
+     ]
+    },
+    "geotags": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/geotags/",
+    "num_views": 11942,
+    "num_downloads": 2787,
+    "is_starred": false,
+    "public_access": "download",
+    "version": {
+     "id": 448217,
+     "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/versions/448217/",
+     "status": "ok",
+     "created_at": "2026-09-30T23:08:51.411961Z",
+     "reference": "",
+     "progress": 1.0,
+     "data_import": true,
+     "data_published_at": "2026-09-30T23:19:08.519011Z"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/",
+   "form": null,
+   "status": 200,
+   "json": [
+    {
+     "id": "s3V53B1hHyD8bZX",
+     "authority": "ogc",
+     "key": "csw",
+     "short_name": "CS-W",
+     "label": "Catalog Service for the Web",
+     "auth_method": [],
+     "auth_scopes": [],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [
+      {
+       "name": "Web Catalog Services",
+       "service_url": "https://data.linz.govt.nz/services/csw/?service=CSW&amp;request=GetCapabilities"
+      }
+     ],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/s3V53B1hHyD8bZX/permissions/",
+     "advertised": true,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3V53B1hHyFWZym",
+     "authority": "kart",
+     "key": "kart",
+     "short_name": "Kart",
+     "label": "Kart Repository",
+     "auth_method": [],
+     "auth_scopes": [],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [
+      {
+       "name": "SSH Clone Location",
+       "service_url": "kart@data.koordinates.com:linz/nz-rail-station-points-topo-150k"
+      },
+      {
+       "name": "HTTPS Clone Location",
+       "service_url": "https://data.koordinates.com/linz/nz-rail-station-points-topo-150k"
+      }
+     ],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/s3V53B1hHyFWZym/permissions/",
+     "advertised": true,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3V53B1hHyFjRQ7",
+     "authority": "ogc",
+     "key": "wfs",
+     "short_name": "WFS",
+     "label": "OGC Web Feature Service",
+     "auth_method": [
+      "apikey"
+     ],
+     "auth_scopes": [
+      "wxs:wfs"
+     ],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [
+      {
+       "name": "Layer WFS Capabilities",
+       "service_url": "https://data.linz.govt.nz/services;key=[api_token]/wfs/layer-50318/?service=WFS&request=GetCapabilities"
+      },
+      {
+       "name": "All WFS Capabilities",
+       "service_url": "https://data.linz.govt.nz/services;key=[api_token]/wfs/?service=WFS&request=GetCapabilities"
+      }
+     ],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/s3V53B1hHyFjRQ7/permissions/",
+     "advertised": true,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3V53B1hHyJ9LbL",
+     "authority": "koordinates",
+     "key": "spatial-query-vector",
+     "short_name": "Spatial Query API",
+     "label": "Simple latitude, longitude spatial queries",
+     "auth_method": [
+      "apikey"
+     ],
+     "auth_scopes": [
+      "query"
+     ],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [
+      {
+       "name": "Vector JSON Query",
+       "service_url": "https://data.linz.govt.nz/services/query/v1/vector.json?key=[api_token]&layer=50318&x=[x]&y=[y]&max_results=3&radius=10000&geometry=true&with_field_names=true"
+      }
+     ],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/s3V53B1hHyJ9LbL/permissions/",
+     "advertised": true,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3V53B1hHyLJ1qn",
+     "authority": "koordinates",
+     "key": "wfs-changesets",
+     "short_name": "WFS Changesets",
+     "label": "Retrieve data changesets via WFS",
+     "auth_method": [
+      "apikey"
+     ],
+     "auth_scopes": [
+      "wxs:wfs"
+     ],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [
+      {
+       "name": "WFS Changesets",
+       "service_url": "https://data.linz.govt.nz/services;key=[api_token]/wfs/layer-50318-changeset?service=WFS&version=2.0.0&request=GetFeature&typeNames=layer-50318-changeset&OutputFormat=[output_format]&sortBy=[sort_by]&viewparams=from:[start_time];to:[end_time]"
+      }
+     ],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/s3V53B1hHyLJ1qn/permissions/",
+     "advertised": true,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3VH1zzFCbYPcyD",
+     "authority": "koordinates",
+     "key": "data-table-ui",
+     "short_name": "Data Table UI",
+     "auth_method": [],
+     "auth_scopes": [],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/s3VH1zzFCbYPcyD/permissions/",
+     "advertised": false,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3VH1zzFCbch4nG",
+     "authority": "koordinates",
+     "key": "data-table",
+     "short_name": "Data Table API",
+     "label": "Data table API for feature and raster-tile queries",
+     "auth_method": [
+      "apikey"
+     ],
+     "auth_scopes": [
+      "query"
+     ],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/s3VH1zzFCbch4nG/permissions/",
+     "advertised": false,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3VH1zzFCbgWnC8",
+     "authority": "koordinates",
+     "key": "export",
+     "short_name": "Export",
+     "label": "Export Service",
+     "auth_method": [],
+     "auth_scopes": [],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/s3VH1zzFCbgWnC8/permissions/",
+     "advertised": false,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3VH1zzFCbkmwjZ",
+     "authority": "koordinates",
+     "key": "spatial-query-ui",
+     "short_name": "Spatial Query UI",
+     "auth_method": [],
+     "auth_scopes": [],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50318/services/s3VH1zzFCbkmwjZ/permissions/",
+     "advertised": false,
+     "user_capabilities": [],
+     "enabled": true
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "url": "https://data.linz.govt.nz/services/wfs/",
+   "form": {
+    "service": "WFS",
+    "version": "2.0.0",
+    "request": "GetFeature",
+    "outputFormat": "json",
+    "typeNames": "layer-50318",
+    "srsName": "EPSG:2193",
+    "startIndex": "0",
+    "count": "5"
+   },
+   "status": 200,
+   "json": {
+    "type": "FeatureCollection",
+    "features": [
+     {
+      "type": "Feature",
+      "id": "layer-50318.2462499",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        1280790.6916213585,
+        4875815.524659342
+       ]
+      },
+      "geometry_name": "GEOMETRY",
+      "properties": {
+       "t50_fid": 2462499,
+       "name_ascii": "Mataura Station",
+       "macronated": "N",
+       "name": "Mataura Station"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "layer-50318.2462503",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        1286499.1070567202,
+        4886521.956965232
+       ]
+      },
+      "geometry_name": "GEOMETRY",
+      "properties": {
+       "t50_fid": 2462503,
+       "name_ascii": "Gore Station",
+       "macronated": "N",
+       "name": "Gore Station"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "layer-50318.2462506",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        1394416.990718401,
+        4915116.091693942
+       ]
+      },
+      "geometry_name": "GEOMETRY",
+      "properties": {
+       "t50_fid": 2462506,
+       "name_ascii": "Mosgiel Station",
+       "macronated": "N",
+       "name": "Mosgiel Station"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "layer-50318.2462507",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        1397284.998913887,
+        4916238.810466998
+       ]
+      },
+      "geometry_name": "GEOMETRY",
+      "properties": {
+       "t50_fid": 2462507,
+       "name_ascii": "Wingatui Station",
+       "macronated": "N",
+       "name": "Wingatui Station"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "layer-50318.2462508",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        1406645.2493234426,
+        4916722.558750752
+       ]
+      },
+      "geometry_name": "GEOMETRY",
+      "properties": {
+       "t50_fid": 2462508,
+       "name_ascii": "Dunedin Station",
+       "macronated": "N",
+       "name": "Dunedin Station"
+      }
+     }
+    ],
+    "totalFeatures": "unknown",
+    "numberReturned": 5,
+    "timeStamp": "2026-12-08T02:03:19.186Z",
+    "crs": {
+     "type": "name",
+     "properties": {
+      "name": "urn:ogc:def:crs:EPSG::2193"
+     }
+    },
+    "links": [
+     {
+      "title": "next page",
+      "type": "application/json",
+      "rel": "next",
+      "href": "https://data.linz.govt.nz/services/wfs?REQUEST=GetFeature&VIEWPARAMS=&SRSNAME=EPSG%3A2193&OUTPUTFORMAT=json&VERSION=2.0.0&TYPENAMES=layer-50318&COUNT=5&SERVICE=WFS&STARTINDEX=5"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -30,6 +30,15 @@ def pytest_addoption(parser):
         default=False,
         help="Run tests marked 'live', which call the real Koordinates API.",
     )
+    parser.addoption(
+        "--record-fixtures",
+        action="store_true",
+        default=False,
+        help=(
+            "With --run-live: rewrite the recorded LINZ fixtures in "
+            "tests/fixtures/linz/. Without it, the recorder writes to a temp dir."
+        ),
+    )
 
 
 def _has_pytest_socket(config):

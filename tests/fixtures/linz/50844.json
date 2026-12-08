@@ -1,0 +1,669 @@
+{
+ "item_id": "50844",
+ "description": "24 Mile Contiguous Zone Basepoints: a vector layer, native EPSG:4326 (lat/lon axis order)",
+ "exchanges": [
+  {
+   "method": "GET",
+   "url": "https://data.linz.govt.nz/services/api/v1.x/data/?id=50844",
+   "form": null,
+   "status": 200,
+   "json": [
+    {
+     "id": 50844,
+     "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/",
+     "type": "layer",
+     "title": "24 Mile Contiguous Zone Basepoints",
+     "first_published_at": "2011-07-26T00:04:26.153160Z",
+     "thumbnail_url": "https://tiles-cdn.koordinates.com/services/tiles/v4/thumbnail/layer=50844.126844,style=auto/1200x630.png",
+     "published_at": "2022-06-28T21:58:19.410989Z",
+     "featured_at": null,
+     "services": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/services/",
+     "user_capabilities": [
+      "can-star",
+      "can-export",
+      "can-spatial-query",
+      "can-view-data-table"
+     ],
+     "user_permissions": [
+      "find",
+      "view",
+      "download"
+     ]
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/",
+   "form": null,
+   "status": 200,
+   "json": {
+    "id": 50844,
+    "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/",
+    "type": "layer",
+    "title": "24 Mile Contiguous Zone Basepoints",
+    "first_published_at": "2011-07-26T00:04:26.153160Z",
+    "thumbnail_url": "https://tiles-cdn.koordinates.com/services/tiles/v4/thumbnail/layer=50844.126844,style=auto/1200x630.png",
+    "published_at": "2022-06-28T21:58:19.410989Z",
+    "featured_at": null,
+    "services": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/services/",
+    "user_capabilities": [
+     "can-star",
+     "can-export",
+     "can-spatial-query",
+     "can-view-data-table"
+    ],
+    "user_permissions": [
+     "find",
+     "view",
+     "download"
+    ],
+    "description": "New Zealand Contiguous Zone\n\nThe contiguous zone is a zone of 12 nautical miles beyond the territorial sea in which New Zealand, as the coastal state, may take action to prevent or punish any infringement of its customs, fiscal, immigration or sanitary laws or regulations\napplicable within its land territory or territorial sea.\n\nMaritime Boundary Definitions:\nhttp://www.linz.govt.nz/hydro/nautical-info/maritime-boundaries/definitions#zones\n\nFurther References:\nhttp://www.linz.govt.nz/hydro/nautical-info/maritime-boundaries",
+    "description_html": "<p>New Zealand Contiguous Zone</p>\n<p>The contiguous zone is a zone of 12 nautical miles beyond the territorial sea in which New Zealand, as the coastal state, may take action to prevent or punish any infringement of its customs, fiscal, immigration or sanitary laws or regulations<br>\napplicable within its land territory or territorial sea.</p>\n<p>Maritime Boundary Definitions:<br>\n<a href=\"http://www.linz.govt.nz/hydro/nautical-info/maritime-boundaries/definitions#zones\">www.linz.govt.nz/hydro/nautical-info/maritime-boun...</a></p>\n<p>Further References:<br>\n<a href=\"http://www.linz.govt.nz/hydro/nautical-info/maritime-boundaries\">www.linz.govt.nz/hydro/nautical-info/maritime-boun...</a></p>",
+    "group": {
+     "id": 2006,
+     "url": "https://data.linz.govt.nz/services/api/v1.x/groups/2006/",
+     "name": "New Zealand Hydrographic Authority",
+     "country": "NZ",
+     "org": "https://data.linz.govt.nz/services/api/v1.x/orgs/o3MzyVCb7p6JYVb/",
+     "type": "normal"
+    },
+    "publisher": "https://data.linz.govt.nz/services/api/v1.x/publishers/data.linz.govt.nz/",
+    "data": {
+     "storage": "classic",
+     "datasources": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/336888/datasources/",
+     "fields": [
+      {
+       "name": "GEOMETRY",
+       "type": "geometry"
+      },
+      {
+       "name": "basepoint",
+       "type": "string"
+      },
+      {
+       "name": "marzoneid",
+       "type": "string"
+      },
+      {
+       "name": "eezid",
+       "type": "string"
+      },
+      {
+       "name": "checkdate",
+       "type": "string"
+      },
+      {
+       "name": "mainchart",
+       "type": "string"
+      },
+      {
+       "name": "mainchtrev",
+       "type": "string"
+      },
+      {
+       "name": "lscchart",
+       "type": "string"
+      },
+      {
+       "name": "lscchtrev",
+       "type": "string"
+      },
+      {
+       "name": "scale",
+       "type": "string"
+      },
+      {
+       "name": "feattype",
+       "type": "string"
+      },
+      {
+       "name": "locality",
+       "type": "string"
+      },
+      {
+       "name": "notes",
+       "type": "string"
+      }
+     ],
+     "encoding": null,
+     "crs": {
+      "id": "EPSG:4326",
+      "url": "https://data.linz.govt.nz/services/api/v1.x/coordinate-systems/EPSG:4326/",
+      "name": "WGS 84",
+      "kind": "geographic 2D",
+      "unit_horizontal": "degree",
+      "unit_vertical": "",
+      "url_external": "https://epsg.io/4326",
+      "component_horizontal": null,
+      "component_vertical": null,
+      "srid": 4326
+     },
+     "primary_key_fields": [],
+     "geometry_field": "GEOMETRY",
+     "geometry_type": "point",
+     "omitted_fields": [],
+     "tile_revision": 126844,
+     "feature_count": 612,
+     "extent": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         165.868611111,
+         -52.621666667
+        ],
+        [
+         165.868611111,
+         -29.230838889
+        ],
+        [
+         184.181666667,
+         -29.230838889
+        ],
+        [
+         184.181666667,
+         -52.621666667
+        ],
+        [
+         165.868611111,
+         -52.621666667
+        ]
+       ]
+      ]
+     },
+     "datasource_count": 1,
+     "change_summary": null,
+     "source_summary": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/336888/data/source-summary/",
+     "import_started_at": "2011-07-26T00:02:18.459279Z",
+     "import_ended_at": "2011-11-29T02:32:00.239347Z",
+     "import_log": {
+      "invalid_geometries": 0,
+      "messages": 0,
+      "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/336888/data/import-log/"
+     },
+     "import_version": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/100844/",
+     "update_available": false,
+     "sample": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/336888/data/sample/",
+     "raster_resolution": null,
+     "empty_geometry_count": 0,
+     "has_z": false,
+     "export_formats": [
+      {
+       "name": "Shapefile",
+       "mimetype": "application/x-zipped-shp"
+      },
+      {
+       "name": "MapInfo TAB",
+       "mimetype": "application/x-ogc-mapinfo_file"
+      },
+      {
+       "name": "MapInfo MIF",
+       "mimetype": "application/x-ogc-mapinfo_file+mif"
+      },
+      {
+       "name": "CSV",
+       "mimetype": "text/csv"
+      },
+      {
+       "name": "GeoPackage / SQLite",
+       "mimetype": "application/x-ogc-gpkg"
+      },
+      {
+       "name": "GeoParquet",
+       "mimetype": "application/vnd.apache.parquet"
+      },
+      {
+       "name": "Geodatabase",
+       "mimetype": "applicaton/x-ogc-filegdb"
+      },
+      {
+       "name": "KML",
+       "mimetype": "application/vnd.google-earth.kml+xml"
+      },
+      {
+       "name": "DWG",
+       "mimetype": "image/vnd.dwg"
+      },
+      {
+       "name": "PDF",
+       "mimetype": "application/pdf"
+      }
+     ],
+     "bands": null
+    },
+    "url_html": "https://data.linz.govt.nz/layer/50844-24-mile-contiguous-zone-basepoints/",
+    "url_canonical": "https://data.linz.govt.nz/layer/50844-24-mile-contiguous-zone-basepoints/",
+    "published_version": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/336888/",
+    "this_version": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/336888/",
+    "kind": "vector",
+    "categories": [
+     {
+      "name": "Maritime Boundaries",
+      "slug": "maritime-boundaries",
+      "key": "hydrographic-maritime/maritime-boundaries",
+      "url": "https://data.linz.govt.nz/services/api/v1.x/categories/hydrographic-maritime/maritime-boundaries/",
+      "ancestors": [
+       {
+        "name": "Hydrographic & Maritime",
+        "slug": "hydrographic-maritime",
+        "key": "hydrographic-maritime",
+        "url": "https://data.linz.govt.nz/services/api/v1.x/categories/hydrographic-maritime/"
+       }
+      ]
+     }
+    ],
+    "tags": [
+     "New Zealand"
+    ],
+    "collected_at": null,
+    "created_at": "2011-07-26T00:04:26.153160Z",
+    "license": {
+     "id": 171,
+     "title": "Creative Commons Attribution 4.0 International",
+     "type": "cc-by",
+     "jurisdiction": "",
+     "version": "4.0",
+     "url": "https://data.linz.govt.nz/services/api/v1.x/licenses/171/",
+     "url_html": "https://data.linz.govt.nz/license/attribution-4-0-international/",
+     "url_fulltext": "https://data.linz.govt.nz/services/api/v1.x/licenses/171/fulltext/"
+    },
+    "metadata": {
+     "native": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/336888/metadata/",
+     "iso": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/336888/metadata/iso/",
+     "dc": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/336888/metadata/dc/",
+     "resource": null
+    },
+    "elevation_field": "",
+    "styles": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/styles/",
+    "client_styles": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/client-styles/",
+    "default_style": null,
+    "attachments": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/336888/attachments/",
+    "settings": {
+     "is_pinned": null,
+     "feedback_enabled": true,
+     "is_source_mirror": false
+    },
+    "repository": {
+     "id": "2x0aZrq",
+     "full_name": "linz/24-mile-contiguous-zone-basepoints",
+     "url": "https://data.linz.govt.nz/services/api/v1.x/repos/linz/24-mile-contiguous-zone-basepoints/",
+     "clone_location_ssh": "kart@data.koordinates.com:linz/24-mile-contiguous-zone-basepoints",
+     "clone_location_https": "https://data.koordinates.com/linz/24-mile-contiguous-zone-basepoints",
+     "type": "repo",
+     "title": "24 Mile Contiguous Zone Basepoints",
+     "first_published_at": "2023-08-08T18:08:50.547808Z",
+     "published_at": null,
+     "settings": {
+      "feedback_enabled": true
+     },
+     "user_capabilities": [
+      "can-star",
+      "can-clone"
+     ],
+     "user_permissions": [
+      "find",
+      "view",
+      "download"
+     ]
+    },
+    "geotags": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/geotags/",
+    "num_views": 5116,
+    "num_downloads": 81,
+    "is_starred": false,
+    "public_access": "download",
+    "version": {
+     "id": 336888,
+     "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/versions/336888/",
+     "status": "ok",
+     "created_at": "2022-06-28T21:41:39.848041Z",
+     "reference": "",
+     "progress": 1.0,
+     "data_import": false,
+     "data_published_at": "2011-07-26T00:04:26.153160Z"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "url": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/services/",
+   "form": null,
+   "status": 200,
+   "json": [
+    {
+     "id": "s3V8qhWDCXftzHk",
+     "authority": "ogc",
+     "key": "csw",
+     "short_name": "CS-W",
+     "label": "Catalog Service for the Web",
+     "auth_method": [],
+     "auth_scopes": [],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [
+      {
+       "name": "Web Catalog Services",
+       "service_url": "https://data.linz.govt.nz/services/csw/?service=CSW&amp;request=GetCapabilities"
+      }
+     ],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/services/s3V8qhWDCXftzHk/permissions/",
+     "advertised": true,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3V8qhWDCXg34V1",
+     "authority": "koordinates",
+     "key": "spatial-query-vector",
+     "short_name": "Spatial Query API",
+     "label": "Simple latitude, longitude spatial queries",
+     "auth_method": [
+      "apikey"
+     ],
+     "auth_scopes": [
+      "query"
+     ],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [
+      {
+       "name": "Vector JSON Query",
+       "service_url": "https://data.linz.govt.nz/services/query/v1/vector.json?key=[api_token]&layer=50844&x=[x]&y=[y]&max_results=3&radius=10000&geometry=true&with_field_names=true"
+      }
+     ],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/services/s3V8qhWDCXg34V1/permissions/",
+     "advertised": true,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3V8qhWDCXpX2q6",
+     "authority": "ogc",
+     "key": "wfs",
+     "short_name": "WFS",
+     "label": "OGC Web Feature Service",
+     "auth_method": [
+      "apikey"
+     ],
+     "auth_scopes": [
+      "wxs:wfs"
+     ],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [
+      {
+       "name": "Layer WFS Capabilities",
+       "service_url": "https://data.linz.govt.nz/services;key=[api_token]/wfs/layer-50844/?service=WFS&request=GetCapabilities"
+      },
+      {
+       "name": "All WFS Capabilities",
+       "service_url": "https://data.linz.govt.nz/services;key=[api_token]/wfs/?service=WFS&request=GetCapabilities"
+      }
+     ],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/services/s3V8qhWDCXpX2q6/permissions/",
+     "advertised": true,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3V8qhWDCXrh2Xp",
+     "authority": "kart",
+     "key": "kart",
+     "short_name": "Kart",
+     "label": "Kart Repository",
+     "auth_method": [],
+     "auth_scopes": [],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [
+      {
+       "name": "SSH Clone Location",
+       "service_url": "kart@data.koordinates.com:linz/24-mile-contiguous-zone-basepoints"
+      },
+      {
+       "name": "HTTPS Clone Location",
+       "service_url": "https://data.koordinates.com/linz/24-mile-contiguous-zone-basepoints"
+      }
+     ],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/services/s3V8qhWDCXrh2Xp/permissions/",
+     "advertised": true,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3VH216zz6bP4H6",
+     "authority": "koordinates",
+     "key": "spatial-query-ui",
+     "short_name": "Spatial Query UI",
+     "auth_method": [],
+     "auth_scopes": [],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/services/s3VH216zz6bP4H6/permissions/",
+     "advertised": false,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3VH216zz6bTXD7",
+     "authority": "koordinates",
+     "key": "export",
+     "short_name": "Export",
+     "label": "Export Service",
+     "auth_method": [],
+     "auth_scopes": [],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/services/s3VH216zz6bTXD7/permissions/",
+     "advertised": false,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3VH216zz6c47QY",
+     "authority": "koordinates",
+     "key": "data-table",
+     "short_name": "Data Table API",
+     "label": "Data table API for feature and raster-tile queries",
+     "auth_method": [
+      "apikey"
+     ],
+     "auth_scopes": [
+      "query"
+     ],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/services/s3VH216zz6c47QY/permissions/",
+     "advertised": false,
+     "user_capabilities": [],
+     "enabled": true
+    },
+    {
+     "id": "s3VH216zz6g6wgj",
+     "authority": "koordinates",
+     "key": "data-table-ui",
+     "short_name": "Data Table UI",
+     "auth_method": [],
+     "auth_scopes": [],
+     "domain": "data.linz.govt.nz",
+     "template_urls": [],
+     "capabilities": [],
+     "permissions": "https://data.linz.govt.nz/services/api/v1.x/layers/50844/services/s3VH216zz6g6wgj/permissions/",
+     "advertised": false,
+     "user_capabilities": [],
+     "enabled": true
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "url": "https://data.linz.govt.nz/services/wfs/",
+   "form": {
+    "service": "WFS",
+    "version": "2.0.0",
+    "request": "GetFeature",
+    "outputFormat": "json",
+    "typeNames": "layer-50844",
+    "srsName": "EPSG:4326",
+    "startIndex": "0",
+    "count": "5"
+   },
+   "status": 200,
+   "json": {
+    "type": "FeatureCollection",
+    "features": [
+     {
+      "type": "Feature",
+      "id": "layer-50844.1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        172.166958611,
+        -34.129744444
+       ]
+      },
+      "geometry_name": "GEOMETRY",
+      "properties": {
+       "basepoint": "3KO1-100/41-3KO2",
+       "marzoneid": "0",
+       "eezid": null,
+       "checkdate": null,
+       "mainchart": null,
+       "mainchtrev": null,
+       "lscchart": null,
+       "lscchtrev": null,
+       "scale": null,
+       "feattype": null,
+       "locality": null,
+       "notes": null
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "layer-50844.2",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        172.120508889,
+        -34.148390556
+       ]
+      },
+      "geometry_name": "GEOMETRY",
+      "properties": {
+       "basepoint": "113/41",
+       "marzoneid": "1",
+       "eezid": null,
+       "checkdate": null,
+       "mainchart": null,
+       "mainchtrev": null,
+       "lscchart": null,
+       "lscchtrev": null,
+       "scale": null,
+       "feattype": null,
+       "locality": null,
+       "notes": null
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "layer-50844.3",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        172.036110833,
+        -34.177909444
+       ]
+      },
+      "geometry_name": "GEOMETRY",
+      "properties": {
+       "basepoint": "109/41",
+       "marzoneid": "2",
+       "eezid": null,
+       "checkdate": null,
+       "mainchart": null,
+       "mainchtrev": null,
+       "lscchart": null,
+       "lscchtrev": null,
+       "scale": null,
+       "feattype": null,
+       "locality": null,
+       "notes": null
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "layer-50844.4",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        172.029723611,
+        -34.184236667
+       ]
+      },
+      "geometry_name": "GEOMETRY",
+      "properties": {
+       "basepoint": "108/41",
+       "marzoneid": "3",
+       "eezid": null,
+       "checkdate": null,
+       "mainchart": null,
+       "mainchtrev": null,
+       "lscchart": null,
+       "lscchtrev": null,
+       "scale": null,
+       "feattype": null,
+       "locality": null,
+       "notes": null
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "layer-50844.5",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        172.031599722,
+        -34.187499722
+       ]
+      },
+      "geometry_name": "GEOMETRY",
+      "properties": {
+       "basepoint": "107/41",
+       "marzoneid": "4",
+       "eezid": null,
+       "checkdate": null,
+       "mainchart": null,
+       "mainchtrev": null,
+       "lscchart": null,
+       "lscchtrev": null,
+       "scale": null,
+       "feattype": null,
+       "locality": null,
+       "notes": null
+      }
+     }
+    ],
+    "totalFeatures": "unknown",
+    "numberReturned": 5,
+    "timeStamp": "2026-12-08T02:03:24.061Z",
+    "crs": {
+     "type": "name",
+     "properties": {
+      "name": "urn:ogc:def:crs:EPSG::4326"
+     }
+    },
+    "links": [
+     {
+      "title": "next page",
+      "type": "application/json",
+      "rel": "next",
+      "href": "https://data.linz.govt.nz/services/wfs?REQUEST=GetFeature&VIEWPARAMS=&SRSNAME=EPSG%3A4326&OUTPUTFORMAT=json&VERSION=2.0.0&TYPENAMES=layer-50844&COUNT=5&SERVICE=WFS&STARTINDEX=5"
+     }
+    ]
+   }
+  }
+ ]
+}

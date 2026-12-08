@@ -91,6 +91,15 @@ uv run -m pytest tests/test_simple.py::test_validate_layer_export_params --log-c
 
 There is currently very limited test coverage. Any live tests require a "LINZ_API_KEY" entry to exist in a .env file in the root project folder.  
 
+### Characterisation tests
+`tests/characterisation/` pins kapipy's public behaviour: the columns, logical dtypes, CRS and row count of `query()` as `.df`, `.gdf` and `.sdf`, and the CQL sent for `bbox_geometry=` and `filter_geometry=`. The tests replay recorded LINZ responses from `tests/fixtures/linz/` through `respx`, so they need no network access or API key. A deliberate behaviour change updates the pinned value in the same PR, with a changelog line, and the PR description names each pinned behaviour that changed.
+
+To re-record the fixtures from the live LINZ Data Service (this needs the API key):  
+```bash
+uv run -m pytest tests/characterisation/test_record_fixtures.py --run-live --record-fixtures
+```  
+Without `--record-fixtures`, the recorder writes to a temp folder, so live runs never change the committed fixtures. The recorder fails if the key would end up in a fixture.  
+
 ### arcpy gate
 CI cannot install arcpy, so the suite (excluding live tests, including `arcpy`-marked tests) is run locally in the ArcGIS Pro clone env before each release, and in any PR that touches an arcpy path. From the repo root, in PowerShell:  
 ```powershell
