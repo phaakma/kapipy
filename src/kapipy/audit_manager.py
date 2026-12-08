@@ -4,7 +4,14 @@ import json
 from datetime import datetime, timezone
 import logging
 
+from ._query import parse_utc, window_end_text
+
 logger = logging.getLogger(__name__)
+
+# The audit schema version, stored in PRAGMA user_version.
+# 0: kapipy 0.4.x. 1: adds window_end and filter_signature (0.5).
+SCHEMA_VERSION = 1
+
 
 class AuditManager:
     """
@@ -48,7 +55,8 @@ class AuditManager:
 
     def __create_database(self) -> None:
         """
-        Creates the SQLite database and the audit table if they do not already exist.
+        Creates the SQLite database and the audit table if they do not already
+        exist, and migrates an older database to the current schema.
 
         The audit table has the following fields:
             - id (INTEGER PRIMARY KEY AUTOINCREMENT)
@@ -58,12 +66,20 @@ class AuditManager:
             - request_type (TEXT)
             - request_url (TEXT)
             - request_method (TEXT)
-            - request_time (TEXT)
+            - request_time (TEXT): UTC, naive, whole seconds; for information
             - request_headers (TEXT)
             - request_params (TEXT)
             - total_features (INTEGER)
+            - window_end (TEXT): the UTC instant up to which the fetch covered
+              changes, as timezone-aware ISO text with microseconds
+            - filter_signature (TEXT): the SHA-256 filter signature, or NULL for
+              a record that can never be a baseline
 
-        Also creates indexes on item_id and request_time.
+        The schema version is kept in ``PRAGMA user_version``. Migrating from
+        version 0 adds the two columns and backfills ``window_end`` from
+        ``request_time`` (read as UTC). ``filter_signature`` stays NULL on old
+        rows, so the first ``AUDIT_MANAGER`` query after the upgrade runs a full
+        query.
 
         Returns:
             None
@@ -71,43 +87,69 @@ class AuditManager:
 
         logger.debug("Creating audit database and tables if not exist.")
 
+        table = self.requests_table_name
         db_path = os.path.join(self.folder, self.db_name)
         os.makedirs(self.folder, exist_ok=True)
         conn = sqlite3.connect(db_path)
         try:
-            cursor = conn.cursor()
-            cursor.execute(
-                f"""
-                CREATE TABLE IF NOT EXISTS {self.requests_table_name} (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    item_id INTEGER,
-                    item_kind TEXT,
-                    item_type TEXT,
-                    request_type TEXT,
-                    request_url TEXT,
-                    request_method TEXT,
-                    request_time TEXT,
-                    request_headers TEXT,
-                    request_params TEXT,
-                    total_features INTEGER
+            with conn:
+                conn.execute(
+                    f"""
+                    CREATE TABLE IF NOT EXISTS {table} (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        item_id INTEGER,
+                        item_kind TEXT,
+                        item_type TEXT,
+                        request_type TEXT,
+                        request_url TEXT,
+                        request_method TEXT,
+                        request_time TEXT,
+                        request_headers TEXT,
+                        request_params TEXT,
+                        total_features INTEGER,
+                        window_end TEXT,
+                        filter_signature TEXT
+                    )
+                """
                 )
-            """
-            )
-            cursor.execute(
-                f"""
-                CREATE INDEX IF NOT EXISTS idx_{self.requests_table_name}_item_id
-                ON {self.requests_table_name} (item_id)
-            """
-            )
-            cursor.execute(
-                f"""
-                CREATE INDEX IF NOT EXISTS idx_{self.requests_table_name}_request_time
-                ON {self.requests_table_name} (request_time)
-            """
-            )
-            conn.commit()
+                conn.execute(
+                    f"CREATE INDEX IF NOT EXISTS idx_{table}_item_id ON {table} (item_id)"
+                )
+                conn.execute(
+                    f"CREATE INDEX IF NOT EXISTS idx_{table}_request_time ON {table} (request_time)"
+                )
+                version = conn.execute("PRAGMA user_version").fetchone()[0]
+                if version < 1:
+                    self.__migrate_to_1(conn)
+                conn.execute(
+                    f"""
+                    CREATE INDEX IF NOT EXISTS idx_{table}_baseline
+                    ON {table} (item_id, filter_signature, window_end)
+                """
+                )
+                if version < SCHEMA_VERSION:
+                    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         finally:
             conn.close()
+
+    def __migrate_to_1(self, conn: sqlite3.Connection) -> None:
+        """Adds window_end and filter_signature, and backfills window_end."""
+        table = self.requests_table_name
+        columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for column in ("window_end", "filter_signature"):
+            if column not in columns:
+                logger.info(f"Adding column {column} to the audit table.")
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+        rows = conn.execute(
+            f"SELECT id, request_time FROM {table} WHERE window_end IS NULL"
+        ).fetchall()
+        for row_id, request_time in rows:
+            value = parse_utc(request_time)
+            if value is not None:
+                conn.execute(
+                    f"UPDATE {table} SET window_end = ? WHERE id = ?",
+                    (window_end_text(value), row_id),
+                )
 
     def add_request_record(
         self,
@@ -121,6 +163,8 @@ class AuditManager:
         request_headers: dict,
         request_params: dict,
         total_features: int = None,
+        window_end: datetime = None,
+        filter_signature: str = None,
     ) -> None:
         """
         Adds a request record to the audit database.
@@ -138,6 +182,9 @@ class AuditManager:
             request_headers (dict): The headers sent with the request.
             request_params (dict): The parameters sent with the request.
             total_features (int, optional): The total number of features received.
+            window_end (datetime, optional): The instant up to which the fetch covered changes.
+            filter_signature (str, optional): The filter signature, or None if the record
+                can never be a baseline.
 
         Returns:
             None
@@ -176,8 +223,10 @@ class AuditManager:
                     request_time,
                     request_headers,
                     request_params,
-                    total_features
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    total_features,
+                    window_end,
+                    filter_signature
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     item_id,
@@ -198,9 +247,44 @@ class AuditManager:
                         else str(request_params)
                     ),
                     total_features,
+                    None if window_end is None else window_end_text(parse_utc(window_end)),
+                    filter_signature,
                 ),
             )
             conn.commit()
+        finally:
+            conn.close()
+
+    def get_baseline_window_end(self, item_id: int, filter_signature: str) -> str | None:
+        """
+        Returns the window end of the latest baseline for an item: the latest
+        record with the same filter signature. Records with a NULL signature
+        (exports, capped queries, legacy rows) are never baselines.
+
+        Parameters:
+            item_id (int): The ID of the item.
+            filter_signature (str): The filter signature of the query.
+
+        Returns:
+            str | None: The window end as aware UTC ISO text, or None if there is no baseline.
+        """
+        logger.debug(f"Looking up baseline. {item_id=}, {filter_signature=}")
+        if filter_signature is None:
+            return None
+        db_path = os.path.join(self.folder, self.db_name)
+        conn = sqlite3.connect(db_path)
+        try:
+            row = conn.execute(
+                f"""
+                SELECT window_end
+                FROM {self.requests_table_name}
+                WHERE item_id = ? AND filter_signature = ? AND window_end IS NOT NULL
+                ORDER BY window_end DESC, id DESC
+                LIMIT 1
+                """,
+                (item_id, filter_signature),
+            ).fetchone()
+            return None if row is None else row[0]
         finally:
             conn.close()
 

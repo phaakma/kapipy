@@ -7,11 +7,10 @@ hold the API key. The item metadata is replayed from the recorded LINZ
 responses (see ``linz_fixtures.py``).
 
 The rows are read from the SQLite file, as a user would read them: the schema
-is public. B23 adds columns and changes when a row is written; it updates these
-pins on purpose.
-
-Not pinned, because it is a bug in 0.4.3 (finding 26): what ``GISK.reset()``
-does to the audit manager.
+is public. B23 (0.5) added ``window_end`` (aware UTC ISO text with microseconds)
+and ``filter_signature`` (NULL for exports and capped queries), and rows are
+written only after a successful request. ``GISK.reset()`` keeps the audit
+settings (finding 26).
 
 A deliberate change updates the pinned value in the same PR, with a changelog
 line, and the PR description names it.
@@ -24,12 +23,15 @@ from datetime import datetime, timezone
 import pytest
 
 from kapipy.gis import GISK
-from linz_fixtures import API_URL, EXPORT_URL, WFS_URL, audit_rows, replay
+from linz_fixtures import API_URL, EXPORT_URL, WFS_URL, audit_rows, replay, signature
 
 API_KEY = "dummy-key"
 WFS_HEADERS = {"Content-Type": "application/x-www-form-urlencoded"}
 WFS_PARAMS = {"service": "WFS", "version": "2.0.0", "request": "GetFeature", "outputFormat": "json"}
 WHOLE_SECONDS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
+AWARE_MICROSECONDS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}\+00:00")
+# A full query's window_end is checked against the clock in ``audited``.
+NOW = "<now>"
 
 
 def utc_now():
@@ -53,6 +55,13 @@ def audited(item_id, action, tmp_path):
         request_time = row.pop("request_time")
         assert WHOLE_SECONDS.fullmatch(request_time)
         assert before <= datetime.fromisoformat(request_time) <= after
+        window_end = row["window_end"]
+        if window_end is not None:
+            assert AWARE_MICROSECONDS.fullmatch(window_end)
+            if row["request_type"] == "wfs-query":
+                instant = datetime.fromisoformat(window_end).replace(tzinfo=None)
+                assert before <= instant <= after
+                row["window_end"] = NOW
         row["request_headers"] = json.loads(row["request_headers"])
         row["request_params"] = json.loads(row["request_params"])
     return rows
@@ -72,6 +81,8 @@ def test_layer_query(tmp_path):
             "request_headers": WFS_HEADERS,
             "request_params": {**WFS_PARAMS, "typeNames": "layer-50318", "srsName": "EPSG:2193", "viewparams": None},
             "total_features": 5,
+            "window_end": NOW,
+            "filter_signature": signature("layer-50318", None, None),
         }
     ]
 
@@ -90,6 +101,9 @@ def test_layer_query_with_options(tmp_path):
         "PropertyName": "(name,t50_fid)",
     }
     assert row["total_features"] == 3
+    # A capped query is never a baseline.
+    assert row["window_end"] == NOW
+    assert row["filter_signature"] is None
 
 
 def test_table_query(tmp_path):
@@ -107,6 +121,8 @@ def test_table_query(tmp_path):
             # A table query sends the default srsName.
             "request_params": {**WFS_PARAMS, "typeNames": "table-113761", "srsName": "EPSG:2193", "viewparams": None},
             "total_features": 5,
+            "window_end": NOW,
+            "filter_signature": signature("table-113761", None, None),
         }
     ]
 
@@ -122,6 +138,9 @@ def test_changeset_query(tmp_path):
         "viewparams": "from:2026-01-01T00:00:00;to:2026-02-01T00:00:00",
     }
     assert row["total_features"] == 0  # the canned changeset page is empty
+    # The window end is the to that was sent; the signature is the base type name's.
+    assert row["window_end"] == "2026-02-01T00:00:00.000000+00:00"
+    assert row["filter_signature"] == signature("layer-50318", None, None)
 
 
 def test_one_row_per_request(tmp_path):
@@ -171,6 +190,8 @@ def test_export(item_id, kind, item_type, body, tmp_path):
             "request_headers": {},
             "request_params": body,
             "total_features": None,
+            "window_end": None,
+            "filter_signature": None,
         }
     ]
 

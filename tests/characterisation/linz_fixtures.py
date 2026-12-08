@@ -10,6 +10,7 @@ HTTP with respx, and then use only kapipy's public API. They must keep passing,
 unchanged, through the 0.5 refactor.
 """
 
+import hashlib
 import json
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -155,6 +156,20 @@ def audit_rows(gis) -> list[dict]:
         return [dict(row) for row in rows]
     finally:
         conn.close()
+
+
+def signature(type_name: str, cql_filter: str | None, bbox: str | None) -> str:
+    """
+    The filter signature the audit table stores (ADR 0001), computed here from
+    its definition: the SHA-256 of canonical JSON of the base type name, the
+    final CQL filter and the bbox.
+    """
+    payload = json.dumps(
+        {"bbox": bbox, "cql_filter": cql_filter, "type_name": type_name},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _geopandas_importable():

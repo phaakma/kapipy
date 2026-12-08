@@ -3,16 +3,15 @@
 These pin kapipy 0.4.3's changesets: the ``-changeset`` type name, the
 ``viewparams`` window ``from:<from_time>;to:<to_time>``, the default ``to_time``
 (now, in UTC, naive ISO format with microseconds), and ``from_time="AUDIT_MANAGER"``,
-which takes ``from`` from the item's latest audit record (whole seconds) or,
-with no record, sends a plain query. The item metadata is replayed from the
+which takes ``from`` from the window end of the latest baseline (naive UTC ISO
+with microseconds, B23) or, with no baseline, sends a plain query. The item metadata is replayed from the
 recorded LINZ responses (see ``linz_fixtures.py``); changeset requests get an
 empty canned page, because what is pinned is what kapipy sends.
 
-Not pinned, because they are bugs in 0.4.3 or change in 0.5 (B23):
-
-- the ``AUDIT_MANAGER`` baseline is the latest record of any request type,
-  including exports and filtered queries (finding 19);
-- two records in the same second tie, and either may be returned as the latest.
+Since B23 (0.5, finding 19) the baseline is the latest successful, uncapped
+fetch of the same item with the same filter signature; exports, capped and
+differently filtered queries are not baselines. The baseline rules themselves
+are tested in ``tests/characterisation/test_audit_baselines.py``.
 
 A deliberate change updates the pinned value in the same PR, with a changelog
 line, and the PR description names it.
@@ -32,7 +31,6 @@ ITEMS = [
 ]
 
 NAIVE_ISO_MICROSECONDS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}")
-NAIVE_ISO_SECONDS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
 
 
 def utc_now():
@@ -122,7 +120,7 @@ def test_audit_manager_without_a_record_sends_a_plain_query(item_id, type_name, 
 
 @pytest.mark.parametrize("item_id, type_name", ITEMS)
 def test_audit_manager_starts_from_the_last_request(item_id, type_name, tmp_path):
-    before = utc_now().replace(microsecond=0)
+    before = utc_now()
     calls = [{}, {"from_time": "AUDIT_MANAGER"}]
     [_, form], [_, result] = run_queries(item_id, calls, audit_folder=tmp_path)
     after = utc_now()
@@ -130,8 +128,8 @@ def test_audit_manager_starts_from_the_last_request(item_id, type_name, tmp_path
     from_part, to_part = form["viewparams"].split(";")
     from_time = from_part.removeprefix("from:")
     to_time = to_part.removeprefix("to:")
-    # from: the first query's request time, in whole seconds.
-    assert NAIVE_ISO_SECONDS.fullmatch(from_time)
+    # from: the first query's window end, the moment before its first page.
+    assert NAIVE_ISO_MICROSECONDS.fullmatch(from_time)
     assert before <= datetime.fromisoformat(from_time) <= after
     # to: now, as for an explicit from_time.
     assert NAIVE_ISO_MICROSECONDS.fullmatch(to_time)
@@ -142,4 +140,4 @@ def test_audit_manager_starts_from_the_last_request(item_id, type_name, tmp_path
 def test_audit_manager_with_to_time(tmp_path):
     calls = [{}, {"from_time": "AUDIT_MANAGER", "to_time": "2099-01-01T00:00:00"}]
     [_, form], _ = run_queries("50318", calls, audit_folder=tmp_path)
-    assert re.fullmatch(r"from:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d;to:2099-01-01T00:00:00", form["viewparams"])
+    assert re.fullmatch(r"from:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6};to:2099-01-01T00:00:00", form["viewparams"])
