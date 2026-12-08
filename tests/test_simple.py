@@ -29,7 +29,7 @@ def test_download_linz_wfs_data_live(linz_api_key, id: str = rail_station_layer_
         url=url, typeNames=typeNames, session=GISK(name="linz", api_key=api_key).session, srsName=srsName, cache_mode="MEMORY"
     ) 
     assert isinstance(query_result, dict), "Result should be a dictionary"
-    response = query_result.get("response").get("geojson")
+    response = query_result.get("geojson")
     features = response.get("features")
     assert isinstance(features, list)
     logger.info(f"Number of features downloaded: {len(response)}")

@@ -1,10 +1,18 @@
 import logging
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from typing import List, Optional, Dict, Any, Union
 from abc import ABC, abstractmethod
 import re
 from .export import validate_export_params, request_export
 from .job_result import JobResult
+from .wfs_response import WFSResponse
+from .wfs_utils import WFS_REQUEST_HEADERS, download_wfs_data, wfs_request_params
+from ._query import (
+    build_audit_record,
+    resolve_changeset_window,
+    type_name_for,
+)
 from .conversion import (
     get_data_type,
     unsupported_geometry_error,
@@ -444,6 +452,79 @@ class BaseItem(ABC):
         self._session = session
         self._audit = audit
         self._content = content
+
+    def _run_wfs_query(
+        self,
+        *,
+        from_time: str | None,
+        to_time: str | None,
+        cql_filter: str | None,
+        out_fields: str | list[str] | None,
+        result_record_count: int | None,
+        wfs_kwargs: dict,
+        srs_name: str | None = None,
+        bbox: str | None = None,
+        out_sr: int | None = None,
+    ) -> WFSResponse:
+        """
+        Runs a WFS query on the item: the template method behind ``query()``.
+
+        It resolves the changeset window, chooses the type name, downloads the
+        features, writes the audit record after a successful download, and
+        returns a ``WFSResponse``. ``srs_name``, ``bbox`` and ``out_sr`` are
+        passed on only when given, so a table keeps the download's defaults.
+        """
+        window = resolve_changeset_window(
+            from_time,
+            to_time,
+            item_id=self.id,
+            supports_changesets=self.supports_changesets,
+            audit_enabled=lambda: self._audit.enabled,
+            latest_request_time=lambda: self._audit.get_latest_request_for_item(
+                item_id=self.id,
+            ).get("request_time"),
+        )
+
+        # One set of arguments feeds both the download and the audit record.
+        download_args = {
+            "typeNames": type_name_for(self.type, self.id, window.is_changeset),
+            "viewparams": window.viewparams,
+            "cql_filter": cql_filter,
+            "out_fields": out_fields,
+            "result_record_count": result_record_count,
+            **wfs_kwargs,
+        }
+        if srs_name is not None:
+            download_args["srsName"] = srs_name
+        if bbox is not None:
+            download_args["bbox"] = bbox
+
+        request_time = datetime.now(timezone.utc).replace(tzinfo=None)
+        downloaded = download_wfs_data(
+            url=self._wfs_url, session=self._session, **download_args
+        )
+
+        record = build_audit_record(
+            item_id=self.id,
+            item_kind=self.kind,
+            item_type=self.type,
+            is_changeset=window.is_changeset,
+            url=self._wfs_url,
+            headers=WFS_REQUEST_HEADERS,
+            wfs_params=wfs_request_params(**download_args),
+            request_time=request_time,
+            total_features=downloaded.get("totalFeatures"),
+        )
+        self._audit.add_request_record(**asdict(record))
+
+        response_args = {} if out_sr is None else {"out_sr": out_sr}
+        return WFSResponse(
+            geojson=downloaded.get("geojson"),
+            data_file_path=downloaded.get("file_path"),
+            item=self,
+            is_changeset=window.is_changeset,
+            **response_args,
+        )
 
     @abstractmethod
     def __str__(self) -> None:

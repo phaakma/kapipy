@@ -183,7 +183,7 @@ def test_wfs_getfeature_post_retried():
     session, _ = make_session(handler)
 
     result = download_wfs_data(WFS_URL, "layer-1", session)
-    assert result["response"]["totalFeatures"] == 0
+    assert result["totalFeatures"] == 0
     assert [r.method for r in handler.seen] == ["POST", "POST"]
 
 
