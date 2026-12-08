@@ -7,7 +7,6 @@ and the API reference's public paths (013 D3).
 
 import importlib
 import re
-import sys
 import warnings
 from pathlib import Path
 

@@ -1,7 +1,7 @@
 import logging
 from dataclasses import asdict, dataclass
 from datetime import timedelta
-from typing import TYPE_CHECKING, List, Optional, Dict, Any, Union
+from typing import TYPE_CHECKING, List, Optional, Dict, Any
 from abc import ABC, abstractmethod
 import re
 from .export import validate_export_params, request_export
@@ -19,8 +19,6 @@ from ._query import (
 from ._geometry import WGS84, FilterInput, export_extent, resolve_filter
 
 if TYPE_CHECKING:
-    import geopandas as gpd
-    import pandas as pd
 
     from .audit_manager import AuditManager
     from .content_manager import ContentManager
