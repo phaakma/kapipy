@@ -92,7 +92,7 @@ uv run -m pytest tests/test_simple.py::test_validate_layer_export_params --log-c
 There is currently very limited test coverage. Any live tests require a "LINZ_API_KEY" entry to exist in a .env file in the root project folder.  
 
 ### Characterisation tests
-`tests/characterisation/` pins kapipy's public behaviour: the columns, logical dtypes, CRS and row count of `query()` as `.df`, `.gdf` and `.sdf`, and the CQL sent for `bbox_geometry=` and `filter_geometry=`. The tests replay recorded LINZ responses from `tests/fixtures/linz/` through `respx`, so they need no network access or API key. A deliberate behaviour change updates the pinned value in the same PR, with a changelog line, and the PR description names each pinned behaviour that changed.
+`tests/characterisation/` pins kapipy's public behaviour: the columns, logical dtypes, CRS and row count of `query()` as `.df`, `.gdf` and `.sdf`, the CQL sent for `bbox_geometry=` and `filter_geometry=`, the JSON body `export()` sends, the changeset window, and the audit record. The tests replay recorded LINZ responses from `tests/fixtures/linz/` through `respx`, so they need no network access or API key. Export and changeset requests are not recorded (recording an export creates a real job on LINZ); they get canned answers, as only what kapipy sends is pinned. A deliberate behaviour change updates the pinned value in the same PR, with a changelog line, and the PR description names each pinned behaviour that changed.
 
 To re-record the fixtures from the live LINZ Data Service (this needs the API key):  
 ```bash
