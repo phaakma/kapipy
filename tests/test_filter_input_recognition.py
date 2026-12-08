@@ -69,10 +69,17 @@ def test_query_unrecognised_filter_raises(no_http, argument, value):
         make_layer().query(**{argument: value})
 
 
-def test_query_geojson_dict_filter_raises(no_http):
-    """query() does not take GeoJSON dicts, so it must not silently drop one."""
-    with pytest.raises(TypeError, match="filter_geometry"):
-        make_layer().query(filter_geometry=GEOJSON_POLYGON)
+def test_query_geojson_dict_filter_is_used():
+    """B28: query() takes a GeoJSON dict as a core-native filter, in EPSG:4326, with no warning."""
+    import warnings
+
+    layer = make_layer()
+    sent = {}
+    layer._run_wfs_query = lambda **kw: sent.update(kw)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        layer.query(filter_geometry=GEOJSON_POLYGON)
+    assert sent["cql_filter"].startswith("INTERSECTS(")
 
 
 @pytest.mark.parametrize("value", UNRECOGNISED)
@@ -109,13 +116,13 @@ def test_geojson_geometry_dict_is_recognised():
     assert not is_geojson_geometry({"type": "Feature"})
 
 
-def test_geojson_dict_is_core_native_only_where_allowed():
-    """Recognition order: backends, then core-native (a GeoJSON dict, export only), then TypeError."""
-    geoms, crs = read_filter(GEOJSON_POLYGON, "filter_geometry", "x", geojson_crs=4326)
+def test_geojson_dict_is_core_native_in_wgs84():
+    """Recognition order: backends, then core-native (a GeoJSON dict is EPSG:4326), then TypeError."""
+    geoms, crs = read_filter(GEOJSON_POLYGON, "filter_geometry")
     assert crs == 4326
     assert geoms[0].equals(shape(GEOJSON_POLYGON))
     with pytest.raises(TypeError, match="filter_geometry"):
-        read_filter(GEOJSON_POLYGON, "filter_geometry", "x")
+        read_filter({"type": "Feature"}, "filter_geometry")
 
 
 def test_registered_backend_is_tried_before_core_native():
@@ -142,7 +149,7 @@ def test_registered_backend_is_tried_before_core_native():
 
     register(Claims(), priority=-1)
     try:
-        geoms, crs = read_filter(GEOJSON_POLYGON, "filter_geometry", "x", geojson_crs=4326)
+        geoms, crs = read_filter(GEOJSON_POLYGON, "filter_geometry")
     finally:
         unregister("claims-geojson")
     assert crs == 2193

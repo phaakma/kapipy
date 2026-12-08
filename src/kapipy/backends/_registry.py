@@ -168,6 +168,21 @@ def get_backend(name: str) -> Any:
     return backend
 
 
+def output_backend(name: str) -> Any:
+    """
+    The backend ``to(name)`` converts with, checked to be usable (internal).
+
+    Raises:
+        ValueError: If no backend has that name. The message lists the
+            registered names, in the order they were registered.
+        BackendUnavailable: If the backend cannot be used.
+    """
+    if name not in _registry:
+        registered = ", ".join(sorted(_registry, key=lambda n: _registry[n].order))
+        raise ValueError(f"unknown backend {name!r}; registered: {registered}")
+    return get_backend(name)
+
+
 def inbound_backends() -> list[Any]:
     """Backends with an inbound side, in the order they are tried (internal)."""
     entries = sorted(_registry.values(), key=lambda e: (e.priority, e.order))
