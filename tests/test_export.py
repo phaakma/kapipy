@@ -1,22 +1,44 @@
-import pytest
-import httpx
-from unittest.mock import patch, MagicMock
+"""Unit tests for kapipy.export, with HTTP faked by httpx.MockTransport."""
+
+import json
 from datetime import datetime
 
-from kapipy.export import validate_export_params, request_export
-from kapipy.custom_errors import ExportError
+import httpx
+import pytest
+
+from kapipy.custom_errors import ExportError, ServerError
+from kapipy.export import request_export, validate_export_params
+from kapipy.session_manager import SessionManager
+
+API_URL = "https://example.com/api/"
+
+
+def make_session(handler) -> SessionManager:
+    return SessionManager(
+        api_key="TEST_KEY",
+        api_url=API_URL,
+        service_url="https://example.com/",
+        wfs_url="https://example.com/wfs/",
+        transport=httpx.MockTransport(handler),
+    )
+
+
+def answer(status, **kwargs):
+    """A handler that records each request and returns one fixed response."""
+
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(status, **kwargs)
+
+    handler.seen = seen
+    return handler
 
 
 @pytest.fixture
-def sample_api_args():
-    return dict(
-        api_url="https://example.com/api/",
-        api_key="TEST_KEY",
-        id="123",
-        data_type="layer",
-        kind="shp",
-        export_format="zip",
-    )
+def args():
+    return dict(id="123", data_type="layer", kind="shp", export_format="zip")
 
 
 @pytest.fixture
@@ -39,136 +61,106 @@ def sample_geometry():
 # validate_export_params
 # ------------------------------------------------------------------------------
 
-@patch("kapipy.export.httpx.post")
-def test_validate_export_params_success(mock_post, sample_api_args, sample_geometry):
-    """Should return True when validation is successful."""
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.return_value = {"items": [{"is_valid": True}]}
-    mock_resp.raise_for_status.return_value = None
-    mock_post.return_value = mock_resp
+
+def test_validate_export_params_success(args, sample_geometry):
+    """Returns True when validation succeeds, sending the key and the extent."""
+    handler = answer(200, json={"items": [{"is_valid": True}]})
 
     result = validate_export_params(
-        **sample_api_args,
-        crs="EPSG:4326",
-        filter_geometry=sample_geometry
+        make_session(handler), **args, crs="EPSG:4326", filter_geometry=sample_geometry
     )
 
     assert result is True
-    mock_post.assert_called_once()
-    args, kwargs = mock_post.call_args
-    assert kwargs["json"]["extent"] == sample_geometry
-    assert kwargs["headers"]["Authorization"].startswith("key ")
+    (request,) = handler.seen
+    assert str(request.url) == f"{API_URL}exports/validate/"
+    assert json.loads(request.content)["extent"] == sample_geometry
+    assert request.headers["Authorization"] == "key TEST_KEY"
 
 
-@patch("kapipy.export.httpx.post")
-def test_validate_export_params_invalid(mock_post, sample_api_args):
-    """Should raise ValueError when validation response marks an item invalid."""
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.return_value = {"items": [{"is_valid": False, "invalid_reasons": ["bad"]}]}
-    mock_resp.raise_for_status.return_value = None
-    mock_post.return_value = mock_resp
+def test_validate_export_params_invalid(args):
+    """Raises ValueError when the response marks an item invalid."""
+    handler = answer(200, json={"items": [{"is_valid": False, "invalid_reasons": ["bad"]}]})
 
     with pytest.raises(ValueError, match="An error occurred"):
-        validate_export_params(**sample_api_args)
+        validate_export_params(make_session(handler), **args)
 
 
-@patch("kapipy.export.httpx.post")
-def test_validate_export_params_json_parse_error(mock_post, sample_api_args):
-    """Should raise ValueError if response JSON parsing fails."""
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.side_effect = ValueError("not valid json")
-    mock_resp.raise_for_status.return_value = None
-    mock_post.return_value = mock_resp
+def test_validate_export_params_json_parse_error(args):
+    """Raises ValueError if the response is not JSON."""
+    handler = answer(200, text="not json")
 
     with pytest.raises(ValueError, match="Error parsing JSON"):
-        validate_export_params(**sample_api_args)
+        validate_export_params(make_session(handler), **args)
 
 
-@patch("kapipy.export.httpx.post")
-def test_validate_export_params_http_status_error_4xx(mock_post, sample_api_args):
-    """Should raise ValueError when a 4xx HTTP error occurs."""
-    mock_resp = MagicMock()
-    mock_resp.status_code = 400
-    mock_resp.text = "Bad request"
-    err = httpx.HTTPStatusError("Bad request", request=None, response=mock_resp)
-    mock_post.side_effect = err
+def test_validate_export_params_4xx_is_value_error(args):
+    """A 4xx stays a ValueError (ticket 005: validation failures stay ValueError)."""
+    handler = answer(400, text="Bad extent")
 
-    with pytest.raises(ValueError, match="Bad request"):
-        validate_export_params(**sample_api_args)
+    with pytest.raises(ValueError, match="Bad request \\(400\\).*Bad extent"):
+        validate_export_params(make_session(handler), **args)
 
 
-@patch("kapipy.export.httpx.post")
-def test_validate_export_params_http_status_error_5xx(mock_post, sample_api_args):
-    """Should propagate 5xx HTTP errors."""
-    mock_resp = MagicMock()
-    mock_resp.status_code = 500
-    err = httpx.HTTPStatusError("Server error", request=None, response=mock_resp)
-    mock_post.side_effect = err
+def test_validate_export_params_5xx_is_server_error(args):
+    """A 5xx raises ServerError, not a raw httpx.HTTPStatusError."""
+    handler = answer(500, text="boom")
 
-    with pytest.raises(httpx.HTTPStatusError):
-        validate_export_params(**sample_api_args)
+    with pytest.raises(ServerError) as excinfo:
+        validate_export_params(make_session(handler), **args)
+    assert excinfo.value.status == 500
 
 
-def test_validate_export_params_invalid_data_type(sample_api_args):
-    """Should raise ValueError when data_type is unsupported."""
-    sample_api_args["data_type"] = "raster"
+def test_validate_export_params_invalid_data_type(args):
+    """Raises ValueError when data_type is unsupported."""
+    args["data_type"] = "raster"
     with pytest.raises(ValueError, match="Unsupported or not implemented data type"):
-        validate_export_params(**sample_api_args)
+        validate_export_params(make_session(answer(200)), **args)
 
 
 # ------------------------------------------------------------------------------
 # request_export
 # ------------------------------------------------------------------------------
 
-@patch("kapipy.export.httpx.post")
-def test_request_export_success(mock_post, sample_api_args):
-    """Should return a well-formed dict when export request succeeds."""
-    mock_resp = MagicMock()
-    mock_resp.status_code = 201
-    mock_resp.json.return_value = {"id": 999, "state": "processing"}
-    mock_resp.raise_for_status.return_value = None
-    mock_post.return_value = mock_resp
 
-    result = request_export(**sample_api_args, crs="EPSG:4326")
+def test_request_export_success(args):
+    """Returns a well-formed dict, with no Authorization in the recorded headers."""
+    handler = answer(201, json={"id": 999, "state": "processing"})
 
-    assert isinstance(result, dict)
+    result = request_export(make_session(handler), **args, crs="EPSG:4326")
+
     assert result["request_method"] == "POST"
+    assert result["request_url"] == f"{API_URL}exports/"
     assert result["response"]["id"] == 999
-    assert "request_time" in result
     assert isinstance(result["request_time"], datetime)
-    mock_post.assert_called_once()
+    assert result["request_headers"] == {}
+    assert len(handler.seen) == 1
 
 
-@patch("kapipy.export.httpx.post")
-def test_request_export_json_parse_error(mock_post, sample_api_args):
-    """Should raise ExportError if response JSON parsing fails."""
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.side_effect = ValueError("invalid json")
-    mock_resp.raise_for_status.return_value = None
-    mock_post.return_value = mock_resp
-
+def test_request_export_json_parse_error(args):
+    """Raises ExportError if the response is not JSON."""
     with pytest.raises(ExportError, match="Error parsing JSON"):
-        request_export(**sample_api_args)
+        request_export(make_session(answer(200, text="invalid json")), **args)
 
 
-@patch("kapipy.export.httpx.post")
-def test_request_export_http_error(mock_post, sample_api_args):
-    """Should raise ExportError on HTTPStatusError."""
-    mock_resp = MagicMock()
-    mock_resp.status_code = 503
-    err = httpx.HTTPStatusError("Server error", request=None, response=mock_resp)
-    mock_post.side_effect = err
-
-    with pytest.raises(ExportError, match="Failed export request"):
-        request_export(**sample_api_args)
+def test_request_export_http_error(args):
+    """An error status raises ExportError, chained to the ServerError."""
+    with pytest.raises(ExportError, match="Failed export request.*503") as excinfo:
+        request_export(make_session(answer(503)), **args)
+    assert isinstance(excinfo.value.__cause__, ServerError)
 
 
-def test_request_export_invalid_data_type(sample_api_args):
-    """Should raise ValueError when data_type is unsupported."""
-    sample_api_args["data_type"] = "raster"
+def test_request_export_network_error(args):
+    """A network error also raises ExportError."""
+
+    def handler(request):
+        raise httpx.ConnectError("down", request=request)
+
+    with pytest.raises(ExportError):
+        request_export(make_session(handler), **args)
+
+
+def test_request_export_invalid_data_type(args):
+    """Raises ValueError when data_type is unsupported."""
+    args["data_type"] = "raster"
     with pytest.raises(ValueError, match="Unsupported or not implemented data type"):
-        request_export(**sample_api_args)
+        request_export(make_session(answer(201)), **args)

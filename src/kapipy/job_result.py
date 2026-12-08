@@ -4,7 +4,6 @@ import logging
 import os
 import time
 import asyncio
-import httpx
 from dataclasses import dataclass
 import hashlib
 
@@ -291,17 +290,15 @@ class JobResult:
         if not os.path.exists(folder):
             os.makedirs(folder, exist_ok=True)
 
-        headers = self._session.headers
-
-        with httpx.Client(follow_redirects=True) as client:
-            resp = client.get(self.download_url, headers=headers, follow_redirects=True)
-            resp.raise_for_status()
-            final_url = str(resp.url)
-
-            with client.stream("GET", final_url) as r, open(file_path, "wb") as f:
-                r.raise_for_status()
-                for chunk in r.iter_bytes(chunk_size=65536):
-                    f.write(chunk)
+        # One streamed GET through the session. The download URL redirects
+        # to file storage on another host; the session's auth adds the key
+        # only for the portal, and httpx drops it on a cross-host redirect.
+        with self._session.stream(
+            "GET", self.download_url, follow_redirects=True
+        ) as r, open(file_path, "wb") as f:
+            final_url = str(r.url)
+            for chunk in r.iter_bytes(chunk_size=65536):
+                f.write(chunk)
 
         file_size_bytes = os.path.getsize(file_path)
         checksum = None

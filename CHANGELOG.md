@@ -7,6 +7,27 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 
 ## Unreleased
 
+### Added
+
+- `GISK.close()` and context-manager support (`with GISK(...) as gis:`), which close the GISK's HTTP client.
+- `GISK(timeout=...)` sets the HTTP timeout. The default is `httpx.Timeout(connect=15, read=90, write=30, pool=10)`. `GISK(transport=...)` (keyword-only) passes an `httpx` transport to the client, for example `httpx.MockTransport` in tests.
+- `KapipyError`, the base class of every exception kapipy raises on purpose: `HTTPError` and its subclasses, `ExportError` and `UnknownItemTypeError`.
+- `RateLimited` (HTTP 429, with a `retry_after` attribute) and `TransportError` (a network error or timeout, with no response). `TransportError` is a subclass of `ServerError`, so `except ServerError` still catches it.
+- Every `HTTPError` carries `status`, `url` (which never contains the API key) and `body`, the first 500 characters of the response.
+- A Deprecations page in the documentation. Each deprecation warning links to its row.
+
+### Deprecated
+
+- `GISK.get` emits a `DeprecationWarning` and will be removed in 1.0.0. Use `GISK.content` and the item methods instead.
+
+### Changed
+
+- HTTP errors now raise kapipy exceptions mapped from the status: 400 → `BadRequest`, 401 and 403 → `Unauthorized`, 404 → `NotFound`, 429 → `RateLimited`, other errors → `ServerError`, no response → `TransportError`. A raw `httpx.HTTPStatusError` or `httpx.RequestError` no longer reaches callers. Code that caught those should catch `kapipy.custom_errors.HTTPError` (or a subclass) instead. A WFS query that fails with 401, 403 or 404 now raises `Unauthorized` or `NotFound` instead of `BadRequest`. An export validation that fails with 5xx raises `ServerError`. Validation 4xx failures still raise `ValueError`, and failed export requests still raise `ExportError`, now chained to the HTTP error.
+- kapipy no longer sets the `httpx` logger to WARNING when it is imported. It logs its own requests at DEBUG on `kapipy.session_manager`, without the key. To quieten httpx's INFO request lines, add `logging.getLogger("httpx").setLevel(logging.WARNING)` to your script.
+- Requests send the User-Agent `kapipy/<version> httpx/<version>`.
+- (internal) One HTTP path (B20, findings 25 and 1). `SessionManager` holds one lazily created `httpx.Client` per `GISK`. `wfs_utils`, `export` and `JobResult` take the session instead of the API key, and the module-level client in `wfs_utils` is gone. An origin-scoped `httpx.Auth` adds the key only to requests for the portal's own scheme, host and port, so a download redirected to file storage, or a URL on another host, never receives it. A job download is now one streamed GET through the session, where before it fetched the file once and then streamed it again. The WFS page retry (tenacity) now retries on `TransportError`, until B21 replaces it.
+- (internal) A deprecation helper with one message template, and a test that every anchor it uses exists on the Deprecations page.
+
 ### Fixed
 
 - (internal) `mkdocs.yml` watches `src/kapipy` instead of the Windows-only `src\kapipy`, which stopped the 0.4.3 release workflow's docs deploy on Linux. The 0.4.3 docs were deployed by hand from the tag.

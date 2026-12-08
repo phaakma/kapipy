@@ -5,27 +5,19 @@ Functions for validating and requesting exports from the Koordinates API.
 Includes parameter validation and export job submission with error handling.
 """
 
-import httpx
-import os
-import json
 from datetime import datetime, timezone
-from typing import Any
-from tenacity import (
-    retry,
-    stop_after_attempt,
-    wait_exponential,
-    RetryError,
-    retry_if_not_exception_type,
-)
+from typing import TYPE_CHECKING, Any
 import logging
-from .custom_errors import ExportError
+from .custom_errors import ExportError, HTTPError, RateLimited
+
+if TYPE_CHECKING:
+    from .session_manager import SessionManager
 
 logger = logging.getLogger(__name__)
 
 
 def validate_export_params(
-    api_url: str,
-    api_key: str,
+    session: "SessionManager",
     id: str,
     data_type: str,
     kind: str,
@@ -38,8 +30,7 @@ def validate_export_params(
     Validates export parameters for a given item.
 
     Parameters:
-        api_url (str): The base URL of the Koordinates API.
-        api_key (str): The API key for authentication.
+        session (SessionManager): The GISK session, which sends the request.
         id (str): The ID of the item to export.
         data_type (str): The type of data ('layer' or 'table').
         kind (str): The kind of export (e.g., 'shp', 'geojson').
@@ -57,6 +48,7 @@ def validate_export_params(
 
     logger.debug("Validating export parameters")
 
+    api_url = session.api_url
     api_url = api_url if api_url.endswith("/") else f"{api_url}/"
     if data_type == "layer":
         download_url = f"{api_url}layers/"
@@ -80,12 +72,10 @@ def validate_export_params(
         data["extent"] = filter_geometry
         logger.debug(f'Validating data extent: {data["extent"]}')
 
-    headers = {"Authorization": f"key {api_key}"}
     is_valid = False
 
     try:
-        response = httpx.post(validation_url, headers=headers, json=data)
-        response.raise_for_status()
+        response = session.request("POST", validation_url, json=data)
 
         # if response has any 200 status code, check for validation errors
         if response.status_code in (200, 201):
@@ -104,14 +94,15 @@ def validate_export_params(
                 logger.debug(err)
                 raise ValueError(err)
 
-    except httpx.HTTPStatusError as e:
-        status = e.response.status_code if e.response is not None else None
-        logger.error(
-            f"HTTP error during validation: {status} - {getattr(e.response, 'text', '')}"
-        )
-        if status is not None and 400 <= status < 500:
+    except HTTPError as e:
+        logger.error(f"HTTP error during validation: {e.status} - {e.body}")
+        if (
+            e.status is not None
+            and 400 <= e.status < 500
+            and not isinstance(e, RateLimited)
+        ):
             raise ValueError(
-                f"Bad request ({status}) for URL {validation_url}: {getattr(e.response, 'text', '')}"
+                f"Bad request ({e.status}) for URL {validation_url}: {e.body}"
             ) from e
         raise
 
@@ -120,8 +111,7 @@ def validate_export_params(
 
 
 def request_export(
-    api_url: str,
-    api_key: str,
+    session: "SessionManager",
     id: str,
     data_type: str,
     kind: str,
@@ -134,8 +124,7 @@ def request_export(
     Requests an export of a given item from the Koordinates API.
 
     Parameters:
-        api_url (str): The base URL of the Koordinates API.
-        api_key (str): The API key for authentication.
+        session (SessionManager): The GISK session, which sends the request.
         id (str): The ID of the item to export.
         data_type (str): The type of data ('layer' or 'table').
         kind (str): The kind of export (e.g., 'shp', 'geojson').
@@ -152,6 +141,7 @@ def request_export(
         ValueError: If the data type is unsupported or not implemented.
     """
 
+    api_url = session.api_url
     api_url = api_url if api_url.endswith("/") else f"{api_url}/"
     export_url = f"{api_url}exports/"
     if data_type == "layer":
@@ -175,25 +165,23 @@ def request_export(
 
     logger.debug(f"Export request: {data=}")
 
-    headers = {"Authorization": f"key {api_key}"}
-
     request_datetime = datetime.now(timezone.utc).replace(tzinfo=None)
     try:
-        response = httpx.post(export_url, headers=headers, json=data)
-        response.raise_for_status()
-        try:
-            json_response = response.json()
-        except ValueError as e:
-            err = f"Error parsing JSON from export request: {e}"
-            logger.debug(err)
-            raise ExportError(err)
-    except httpx.HTTPStatusError as e:
-        err = f"Failed export request with status code: {e.response.status_code if e.response else 'unknown'}"
+        response = session.request("POST", export_url, json=data)
+    except HTTPError as e:
+        err = f"Failed export request with status code: {e.status if e.status is not None else 'unknown'}"
         logger.debug(err)
         logger.debug(e)
-        raise ExportError(err)
-    
-    headers.pop('Authorization', None)
+        raise ExportError(err) from e
+    try:
+        json_response = response.json()
+    except ValueError as e:
+        err = f"Error parsing JSON from export request: {e}"
+        logger.debug(err)
+        raise ExportError(err) from e
+
+    # The session adds the Authorization header, so no header is recorded.
+    headers = {}
     return {
         "request_url": export_url,
         "request_method": "POST",

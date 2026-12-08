@@ -5,6 +5,7 @@ import pytest
 
 from kapipy.wfs_utils import download_wfs_data
 from kapipy.export import validate_export_params
+from kapipy.gis import GISK
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ def test_download_linz_wfs_data_live(linz_api_key, id: str = rail_station_layer_
     srsName = "EPSG:2193"
     typeNames = f"layer-{rail_station_layer_id}"
     query_result = download_wfs_data(
-        url=url, typeNames=typeNames, api_key=api_key, srsName=srsName, cache_mode="MEMORY"
+        url=url, typeNames=typeNames, session=GISK(name="linz", api_key=api_key).session, srsName=srsName, cache_mode="MEMORY"
     ) 
     assert isinstance(query_result, dict), "Result should be a dictionary"
     response = query_result.get("response").get("geojson")
@@ -41,14 +42,13 @@ def test_download_linz_wfs_data_live(linz_api_key, id: str = rail_station_layer_
 
 def test_validate_layer_export_params(linz_api_key, layer_id:str = rail_station_layer_id, api_version=DEFAULT_API_VERSION):
     api_key = linz_api_key
-    api_url = f"https://data.linz.govt.nz/services/api/{DEFAULT_API_VERSION}/"
     crs = "EPSG:2193"
     export_format = "applicaton/x-ogc-filegdb"
     data_type = "layer" 
     kind = "vector"  
     
     result = validate_export_params(
-        api_url=api_url, api_key=api_key, id=layer_id, data_type=data_type, kind=kind, export_format=export_format, crs=crs
+        GISK(name="linz", api_key=api_key).session, id=layer_id, data_type=data_type, kind=kind, export_format=export_format, crs=crs
     ) 
     assert isinstance(result, bool), "Result should be a boolean"
     assert result is True, "Download should be valid"

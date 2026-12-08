@@ -1,27 +1,101 @@
 """
 custom_errors.py
 Custom exceptions.
+
+Every exception kapipy raises on purpose derives from `KapipyError`. HTTP
+failures raise a subclass of `HTTPError` chosen from the response status:
+
+| Status | Exception |
+|---|---|
+| 400 | `BadRequest` |
+| 401, 403 | `Unauthorized` |
+| 404 | `NotFound` |
+| 429 | `RateLimited` |
+| 5xx and other error statuses | `ServerError` |
+| no response (network error, timeout) | `TransportError`, a `ServerError` |
+
+An `HTTPError` carries the status, the URL (which never contains the API key)
+and a short excerpt of the response body.
 """
 
-class HTTPError(Exception):
-    """Base exception for HTTP errors."""
+from __future__ import annotations
+
+_BODY_EXCERPT_LENGTH = 500
+
+
+class KapipyError(Exception):
+    """Base class for every exception kapipy raises on purpose."""
+
+
+class HTTPError(KapipyError):
+    """
+    Base exception for HTTP errors.
+
+    Attributes:
+        message (str): Description of the error.
+        status (int | None): The HTTP status code, or None if no response was received.
+        url (str | None): The request URL. It never contains the API key.
+        body (str | None): The first 500 characters of the response body.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: int | None = None,
+        url: str | None = None,
+        body: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status = status
+        self.url = url
+        self.body = body
+
 
 class BadRequest(HTTPError):
     """Exception raised for HTTP 400 Bad Request errors."""
 
+
 class Unauthorized(HTTPError):
-    """Exception raised for HTTP 401 Unauthorized errors."""
+    """Exception raised for HTTP 401 Unauthorized and 403 Forbidden errors."""
+
 
 class NotFound(HTTPError):
     """Exception raised for HTTP 404 Not Found errors."""
 
-class ServerError(HTTPError):
-    """Exception raised for HTTP 500 Server Error errors."""
 
-class ExportError(Exception):
+class RateLimited(HTTPError):
+    """
+    Exception raised for HTTP 429 Too Many Requests errors.
+
+    Attributes:
+        retry_after (float | None): Seconds the server asked the client to wait,
+            if it said.
+    """
+
+    def __init__(self, message: str, *, retry_after: float | None = None, **kwargs) -> None:
+        super().__init__(message, **kwargs)
+        self.retry_after = retry_after
+
+
+class ServerError(HTTPError):
+    """Exception raised for HTTP 5xx errors and other unexpected error statuses."""
+
+
+class TransportError(ServerError):
+    """
+    Exception raised when no response was received: a network error or a timeout.
+
+    It is a `ServerError`, so existing `except ServerError` handlers still catch it.
+    """
+
+
+class ExportError(KapipyError):
     """Custom exception for errors encountered during export operations."""
 
-class UnknownItemTypeError(Exception):
+
+class UnknownItemTypeError(KapipyError):
     """
     Exception raised when an unknown item type is encountered.
 
@@ -33,6 +107,7 @@ class UnknownItemTypeError(Exception):
     Attributes:
         message (str): Description of the error.
     """
+
     def __init__(self, message: str):
         """
         Initializes the UnknownItemTypeError with a descriptive error message.
@@ -51,3 +126,48 @@ class UnknownItemTypeError(Exception):
             str: The error message.
         """
         return self.message
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    """Return a Retry-After header given in seconds as a float, else None."""
+
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
+def _error_for_response(response) -> HTTPError:
+    """
+    Build the `HTTPError` subclass that matches an error response.
+
+    Parameters:
+        response (httpx.Response): A response with a 4xx or 5xx status.
+
+    Returns:
+        HTTPError: The exception to raise. It is not raised here.
+    """
+
+    status = response.status_code
+    url = str(response.request.url)
+    try:
+        body = response.text[:_BODY_EXCERPT_LENGTH]
+    except Exception:  # a streamed body that was not read
+        body = None
+    message = f"HTTP {status} for {url}"
+    if body:
+        message = f"{message}: {body}"
+    details = {"status": status, "url": url, "body": body}
+
+    if status == 400:
+        return BadRequest(message, **details)
+    if status in (401, 403):
+        return Unauthorized(message, **details)
+    if status == 404:
+        return NotFound(message, **details)
+    if status == 429:
+        retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+        return RateLimited(message, retry_after=retry_after, **details)
+    return ServerError(message, **details)

@@ -102,7 +102,7 @@ def test_last_page_trimmed_to_result_record_count(cache_mode, tmp_path):
         result = download_wfs_data(
             url=WFS_URL,
             typeNames="layer-1",
-            api_key="dummy-key",
+            session=GISK(url=PORTAL, api_key="dummy-key").session,
             result_record_count=3,
             page_count=2,
             cache_mode=cache_mode,

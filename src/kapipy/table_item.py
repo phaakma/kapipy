@@ -87,7 +87,7 @@ class TableItem(BaseItem):
 
         query_details = download_wfs_data(
             url=self._wfs_url,
-            api_key=self._session.api_key,
+            session=self._session,
             typeNames=type_name,
             viewparams=viewparams,
             cql_filter=cql_filter,

@@ -9,8 +9,8 @@ import os
 from urllib.parse import urljoin
 import logging
 import importlib.util
-from .custom_errors import ServerError, BadRequest
 import httpx
+from ._deprecation import warn_deprecated
 from .session_manager import SessionManager
 
 logger = logging.getLogger(__name__)
@@ -143,6 +143,9 @@ class GISK:
         url=None,
         api_key=None,
         api_version=DEFAULT_API_VERSION,
+        *,
+        timeout: "httpx.Timeout | float | None" = None,
+        transport: "httpx.BaseTransport | None" = None,
     ) -> None:
         """
         Initializes the GISK instance with the base URL, API version, and API key.
@@ -152,6 +155,10 @@ class GISK:
             url (str, optional): The base URL of the Koordinates server. Used if name is not provided.
             api_key (str): The API key for authenticating with the Koordinates server.
             api_version (str, optional): The API version to use. Defaults to 'v1.x'.
+            timeout (httpx.Timeout | float, optional): The HTTP timeout. Defaults to
+                `httpx.Timeout(connect=15, read=90, write=30, pool=10)`.
+            transport (httpx.BaseTransport, optional): A transport for the HTTP
+                client, for example `httpx.MockTransport` in tests.
 
         Raises:
             ValueError: If the portal name is not recognized or if api_key is not provided.
@@ -178,7 +185,9 @@ class GISK:
             api_key=self._api_key, 
             api_url=self._api_url, 
             service_url=self._service_url,
-            wfs_url=self._wfs_url
+            wfs_url=self._wfs_url,
+            timeout=timeout,
+            transport=transport,
             )
         logger.debug(f"GISK initialized with URL: {self.url}")
         
@@ -247,7 +256,10 @@ class GISK:
     def get(self, url: str, params: dict = None) -> dict:
         """
         Makes a synchronous GET request to the specified URL with the provided parameters.
-        Injects the API key into the request headers.
+
+        !!! warning "Deprecated since 0.5.0"
+            `GISK.get` will be removed in 1.0.0. Use `GISK.content` and the
+            item methods instead. See [Deprecations](deprecations.md#gisk-get).
 
         Parameters:
             url (str): The URL to send the GET request to.
@@ -257,22 +269,29 @@ class GISK:
             dict: The JSON-decoded response from the server.
 
         Raises:
-            BadRequest: If the request fails with a 400 status code.
-            ServerError: For other HTTP errors or request exceptions.
+            HTTPError: The subclass of `kapipy.custom_errors.HTTPError` matching the error status.
         """
 
-        headers = {"Authorization": f"key {self._api_key}"}
-        logger.debug(f"Making kserver GET request to {url} with params {params}")
-        try:
-            response = httpx.get(url, headers=headers, params=params, timeout=30)
-        except httpx.RequestError as exc:
-            logger.error(f"An error occurred while requesting {exc.request.url!r}.")
-            raise ServerError(str(exc)) from exc
+        warn_deprecated("gisk-get")
+        return self.session.get(url, params=params)
 
-        if response.status_code == 400:
-            raise BadRequest(response.text)
-        response.raise_for_status()
-        return response.json()
+    def close(self) -> None:
+        """
+        Closes the HTTP client. Using the GISK again opens a new one.
+
+        `with GISK(...) as gis:` closes it automatically.
+
+        Returns:
+            None
+        """
+
+        self.session.close()
+
+    def __enter__(self) -> "GISK":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
 
     def reset(self) -> None:
         """
