@@ -89,9 +89,11 @@ kapipy 0.5 records two new things for each audit row: the window end and the fil
 
 So the **first `AUDIT_MANAGER` query of each item after upgrading runs a full query**, with `is_changeset` set to `False`. From then on, each changeset starts exactly where the previous baseline ended.
 
-To avoid downloading a large layer again, run one explicit changeset instead, starting from the last time you synced (from your own records or the old audit rows) and with the same filter you use in the sync:
+To avoid downloading a large layer again, run one explicit changeset instead, starting from the last time you synced (from your own records or the old audit rows) and with the same filter you use in the sync. Auditing must be enabled, with the same audit folder as the sync, or the changeset is not recorded:
 
 ```python
+linz.audit.enable_auditing(folder=r"c:/data/linz/audit")  # the sync's audit folder
+
 response = itm.query(
     from_time="2026-12-01T00:00:00Z",  # your last sync time, in UTC
     cql_filter=my_filter,              # the same filter as the scheduled sync
