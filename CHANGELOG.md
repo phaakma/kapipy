@@ -16,6 +16,7 @@ Changes to internal modules are listed under **Changed** and tagged "(internal)"
 
 ### Changed
 
+- `CropLayersManager.get()` and `CropLayer.get()` now raise `KeyError` naming the missing id instead of returning `None`. Previously a stale id surfaced later as `AttributeError: 'NoneType' object has no attribute ...`. Code that checked the result for `None` should catch `KeyError` instead.
 - (internal) Tests that call the live Koordinates API are marked `live` and no longer run on every `pytest` run (finding 37). Run them with `pytest --run-live`, which fails if `LINZ_API_KEY` is not set. The `live` and `arcpy` markers are registered and `--strict-markers` is on.
 - (internal) The test suite loads `.env` with `override=True`, so a stale `LINZ_API_KEY` in the shell no longer wins over the key in `.env` (finding 46).
 - (internal) `respx` is added as a development dependency for faking HTTP in tests.

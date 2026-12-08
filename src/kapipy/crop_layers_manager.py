@@ -249,11 +249,14 @@ class CropLayer:
     def get(self, id):
         """
         Get a crop feature manager by id.
+
+        Raises:
+            KeyError: If this crop layer has no crop feature with that id.
         """
         for layer in self.all():
             if layer.id == id:
                 return layer
-        return None
+        raise KeyError(f"Crop feature not found in crop layer {self.id}: {id}")
 
     def find(self, name):
         """
@@ -355,11 +358,14 @@ class CropLayersManager:
     def get(self, id):
         """
         Get a crop layer by id.
+
+        Raises:
+            KeyError: If the portal has no crop layer with that id.
         """
         for layer in self.all():
             if layer.id == id:
                 return layer
-        return None
+        raise KeyError(f"Crop layer not found: {id}")
 
     def find_item(self, name):
         """
