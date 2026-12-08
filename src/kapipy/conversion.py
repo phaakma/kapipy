@@ -7,7 +7,7 @@ from shapely.geometry import shape, box, mapping
 from shapely.ops import unary_union
 from typing import Any, TYPE_CHECKING, Union
 import logging
-from .gis import has_geopandas, has_arcpy, arcgis_available, require_arcgis
+from .gis import _has_geopandas, has_arcpy, arcgis_available, require_arcgis
 
 if TYPE_CHECKING:
     import geopandas as gpd
@@ -174,7 +174,7 @@ def geojson_to_gdf(
     """
 
     logger.debug("Converting GeoJSON to GeoDataFrame...")
-    if not has_geopandas:
+    if not _has_geopandas():
         raise ImportError("geopandas is not installed.")
     import geopandas as gpd
 
@@ -570,7 +570,7 @@ def gdf_to_single_extent_geojson(
     # Create bounding box polygon
     bbox_polygon = box(minx, miny, maxx, maxy)
     
-    if not has_geopandas:
+    if not _has_geopandas():
         raise ImportError("geopandas is not installed.")
     import geopandas as gpd
     # Convert to GeoDataFrame
@@ -605,7 +605,7 @@ def get_data_type(obj: Any) -> str:
         return "geojson"
 
     # Check for GeoDataFrame
-    if has_geopandas:
+    if _has_geopandas():
         try:
             import geopandas as gpd
 
@@ -653,21 +653,6 @@ def unsupported_geometry_error(name: str, obj: Any, supported: str) -> TypeError
     return TypeError(
         f"Unsupported {name} type: {type(obj).__name__}. Expected {supported}."
     )
-
-
-def get_default_output_format() -> str:
-    """
-    Return a default output format based on which packages are available.
-
-    Returns:
-        str: "sdf" if arcgis is installed, "gdf" if geopandas is installed, otherwise "json".
-    """
-
-    if arcgis_available():
-        return "sdf"
-    if has_geopandas:
-        return "gdf"
-    return "json"
 
 
 def sdf_to_single_geometry(sdf: "pd.DataFrame") -> Any:

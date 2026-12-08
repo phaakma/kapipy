@@ -1,7 +1,7 @@
 """Parses a WFS GeoJSON response into a feature table (ADR 0002).
 
-This is one producer of `kapipy.backends.FeatureTable`. Nothing calls it yet;
-the backends that use it arrive in B25 and B26.
+This is one producer of `kapipy.backends.FeatureTable`. `WFSResponse.df` and
+`.gdf` use it (B25); `.sdf` moves to it in B26.
 """
 
 from __future__ import annotations

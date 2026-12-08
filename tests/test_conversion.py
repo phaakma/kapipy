@@ -11,18 +11,15 @@ from kapipy.conversion import (
     json_to_df,
     gdf_to_single_polygon_geojson,
     get_data_type,
-    get_default_output_format,
     sdf_to_single_geometry,
     esri_json_to_geojson,
     bbox_gdf_into_cql_filter,
     geom_gdf_into_cql_filter,
     bbox_sdf_into_cql_filter,
     geom_sdf_into_cql_filter,
-    has_geopandas,
 )
-from kapipy.gis import arcgis_available
 
-has_arcgis = arcgis_available()
+
 
 def test_map_field_type():
     assert map_field_type("integer") == "esriFieldTypeInteger"
@@ -46,7 +43,7 @@ def test_is_valid_date():
     assert not is_valid_date("not-a-date")
     assert is_valid_date(datetime.now())
 
-@pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
+@pytest.mark.backend("arcgis")
 def test_geojson_to_featureset_point():
     from dataclasses import dataclass
     @dataclass
@@ -71,7 +68,7 @@ def test_geojson_to_featureset_point():
     assert fs.features[0].attributes["id"] == 1
     assert fs.features[0].attributes["name"] == "A"
 
-@pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
+@pytest.mark.backend("arcgis")
 def test_geojson_to_featureset_polygon():
     from dataclasses import dataclass
     @dataclass
@@ -107,7 +104,7 @@ def test_geojson_to_featureset_polygon():
     assert fs.features[0].attributes["id"] == 2
     assert fs.features[0].attributes["name"] == "B"
 
-@pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+@pytest.mark.backend("geopandas")
 def test_geojson_to_gdf():
     geojson = {
         "type": "FeatureCollection",
@@ -125,7 +122,7 @@ def test_geojson_to_gdf():
     assert gdf.iloc[0]["id"] == 1
     assert gdf.iloc[0]["name"] == "A"
 
-@pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
+@pytest.mark.backend("arcgis")
 def test_geojson_to_sdf():
     
     # Create a dummy SEDF using FeatureSet
@@ -163,7 +160,7 @@ def test_json_to_df():
     assert df.iloc[0]["id"] == 1
     assert df.iloc[1]["name"] == "B"
 
-@pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+@pytest.mark.backend("geopandas")
 def test_gdf_to_single_polygon_geojson():
     import geopandas as gpd
     poly = Polygon([(0, 0), (0, 1), (1, 1), (1, 0), (0, 0)])
@@ -175,13 +172,13 @@ def test_gdf_to_single_polygon_geojson():
 def test_get_data_type_str():
     assert get_data_type("hello") == "str"
 
-@pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+@pytest.mark.backend("geopandas")
 def test_get_data_type_gdf():
     import geopandas as gpd
     gdf = gpd.GeoDataFrame(geometry=[])
     assert get_data_type(gdf) == "gdf"
 
-@pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
+@pytest.mark.backend("arcgis")
 def test_get_data_type_sdf():
     # Create a dummy SEDF using FeatureSet
     geojson = {
@@ -204,11 +201,7 @@ def test_get_data_type_sdf():
     sdf = fs.sdf
     assert get_data_type(sdf) == "sdf"
 
-def test_get_default_output_format():
-    fmt = get_default_output_format()
-    assert fmt in ("sdf", "gdf", "json")
-
-@pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
+@pytest.mark.backend("arcgis")
 def test_sdf_to_single_geometry():
     geojson = {
         "type": "FeatureCollection",
@@ -243,7 +236,7 @@ def test_esri_json_to_geojson_polygon():
     assert geojson["type"] == "Polygon"
     assert isinstance(geojson["coordinates"], list)
 
-@pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+@pytest.mark.backend("geopandas")
 def test_bbox_gdf_into_cql_filter():
     import geopandas as gpd
     poly = Polygon([(0, 0), (0, 1), (1, 1), (1, 0), (0, 0)])
@@ -251,7 +244,7 @@ def test_bbox_gdf_into_cql_filter():
     cql = bbox_gdf_into_cql_filter(gdf, "geom", 4326)
     assert cql.startswith("bbox(")
 
-@pytest.mark.skipif(not has_geopandas, reason="geopandas module not installed")
+@pytest.mark.backend("geopandas")
 def test_geom_gdf_into_cql_filter():
     import geopandas as gpd
     poly = Polygon([(0, 0), (0, 1), (1, 1), (1, 0), (0, 0)])
@@ -259,7 +252,7 @@ def test_geom_gdf_into_cql_filter():
     cql = geom_gdf_into_cql_filter(gdf, "geom", 4326)
     assert cql.startswith("INTERSECTS(")
 
-@pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
+@pytest.mark.backend("arcgis")
 def test_bbox_sdf_into_cql_filter():
     geojson = {
         "type": "FeatureCollection",
@@ -282,7 +275,7 @@ def test_bbox_sdf_into_cql_filter():
     cql = bbox_sdf_into_cql_filter(sdf, "geom", 4326)
     assert cql.startswith("bbox(")
 
-@pytest.mark.skipif(not has_arcgis, reason="arcgis module not installed")
+@pytest.mark.backend("arcgis")
 def test_geom_sdf_into_cql_filter():
     geojson = {
         "type": "FeatureCollection",

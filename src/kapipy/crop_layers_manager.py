@@ -10,7 +10,7 @@ from .conversion import (
     json_to_df,
 )
 
-from .gis import has_geopandas, require_arcgis
+from .gis import _has_geopandas, require_arcgis
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +97,7 @@ class CropFeature:
             Exception: If conversion fails.
         """
 
-        if not has_geopandas:
+        if not _has_geopandas():
             raise ValueError("Geopandas is not installed")
 
         logger.debug(self.geometry)

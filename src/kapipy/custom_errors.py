@@ -193,3 +193,28 @@ def _error_for_response(response) -> HTTPError:
         # Read by the session's retry loop, which honours it as for a 429.
         error.retry_after = _parse_retry_after(response.headers.get("Retry-After"))
     return error
+
+
+class BackendUnavailable(KapipyError, ImportError, ValueError):
+    """
+    Raised when an output backend (such as ``geopandas``) cannot be used.
+
+    The message names the backend, says whether it is not installed or failed
+    to import (the cause is chained), and how to fix it.
+
+    It is also an `ImportError` and a `ValueError`, so code that caught the
+    errors kapipy raised before 0.5 keeps working. `ValueError` will be dropped
+    from its bases in 1.0.
+
+    Attributes:
+        backend (str): The backend's name.
+        reason (str): ``"not installed"`` or ``"broken: <cause>"``.
+    """
+
+    def __init__(self, backend: str, reason: str, hint: str | None = None) -> None:
+        message = f"The {backend!r} backend is unavailable ({reason})."
+        if hint:
+            message = f"{message} {hint}"
+        super().__init__(message)
+        self.backend = backend
+        self.reason = reason

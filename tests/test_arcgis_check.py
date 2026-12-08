@@ -56,7 +56,8 @@ def arcgis_missing(monkeypatch):
 def test_broken_arcgis_is_not_available(arcgis_broken):
     assert gis._check_arcgis()[0] == "broken"
     assert gis.arcgis_available() is False
-    assert gis.has_arcgis is False
+    with pytest.warns(DeprecationWarning, match="has_arcgis"):
+        assert gis.has_arcgis is False
 
 
 def test_sdf_with_broken_arcgis_raises_clear_message(arcgis_broken):
@@ -83,7 +84,8 @@ def test_sdf_without_arcgis_still_raises_value_error(arcgis_missing):
 
 def test_missing_arcgis_is_not_available(arcgis_missing):
     assert gis._check_arcgis() == ("not installed", None)
-    assert gis.has_arcgis is False
+    with pytest.warns(DeprecationWarning, match="has_arcgis"):
+        assert gis.has_arcgis is False
 
 
 def test_status_is_cached(arcgis_missing):

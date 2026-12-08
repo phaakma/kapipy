@@ -50,6 +50,20 @@ DEPRECATIONS: dict[str, Deprecation] = {
             removal="1.0.0",
             anchor="gisk-get",
         ),
+        Deprecation(
+            old="kapipy.gis.has_arcgis",
+            new="kapipy.backends.available()",
+            since="0.5.0",
+            removal="1.0.0",
+            anchor="has-arcgis",
+        ),
+        Deprecation(
+            old="kapipy.gis.has_geopandas",
+            new="kapipy.backends.available()",
+            since="0.5.0",
+            removal="1.0.0",
+            anchor="has-geopandas",
+        ),
     ]
 }
 

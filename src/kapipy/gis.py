@@ -31,11 +31,15 @@ SERVICES_PATH = "services/"
 API_PATH = "api/"
 WFS_PATH = "wfs/"
 
-has_geopandas = importlib.util.find_spec("geopandas") is not None
 has_arcpy = importlib.util.find_spec("arcpy") is not None
 
-logger.debug(f'{has_geopandas=}')
 logger.debug(f'{has_arcpy=}')
+
+
+def _has_geopandas() -> bool:
+    """Whether geopandas is installed (internal; checks without importing it)."""
+
+    return importlib.util.find_spec("geopandas") is not None
 
 # arcgis can be installed but unusable: pandas 3.1 removed a function that
 # arcgis 2.4.x imports, so `arcgis.features.GeoAccessor` fails to import
@@ -114,10 +118,16 @@ def require_arcgis(
 
 
 def __getattr__(name: str):
-    # `has_arcgis` is computed on first access so that `import kapipy` does
-    # not import arcgis. It is True only when GeoAccessor imports.
+    # The old availability flags, deprecated in favour of
+    # `kapipy.backends.available()` (ticket 008). `has_arcgis` is computed on
+    # access so that `import kapipy` does not import arcgis; it is True only
+    # when GeoAccessor imports.
     if name == "has_arcgis":
+        warn_deprecated("has-arcgis")
         return arcgis_available()
+    if name == "has_geopandas":
+        warn_deprecated("has-geopandas")
+        return _has_geopandas()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

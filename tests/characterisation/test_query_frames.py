@@ -9,8 +9,13 @@ changelog line, and the PR description names it.
 Dtypes are compared as logical types, so that pandas 2 (object strings,
 ``datetime64[ns]``) and pandas 3 (``str``, ``datetime64[us]``) pin the same.
 
-Not pinned, because they are bugs in 0.4.3: ``.gdf`` on a table raises
-``CRSError`` and ``.sdf`` on a table raises ``AttributeError``.
+Changed in 0.5 (B25): ``.df`` and ``.gdf`` columns are typed from the item's
+fields, so the basepoints' empty string columns are ``string``, not untyped
+``null`` columns; and ``.gdf`` on a table returns a plain pandas
+``DataFrame`` (finding 50; in 0.4.3 it raised ``CRSError``).
+
+Not pinned, because it is a bug in 0.4.3: ``.sdf`` on a table raises
+``AttributeError`` (B26 fixes it).
 """
 
 import pandas as pd
@@ -76,10 +81,9 @@ BASEPOINT_ATTRIBUTES = [
     "locality",
     "notes",
 ]
-# Every column after the first two has no value in the recorded features.
-BASEPOINTS_DF = {"basepoint": "string", "marzoneid": "string"} | {
-    column: "null" for column in BASEPOINT_ATTRIBUTES[2:]
-}
+# Every field is a string field. Every column after the first two has no
+# value in the recorded features; typing makes them string columns of nulls.
+BASEPOINTS_DF = {column: "string" for column in BASEPOINT_ATTRIBUTES}
 
 TABLE_DF = {"id": "integer", "suburb_locality_id": "integer", "adjacent_id": "integer"}
 
@@ -142,6 +146,15 @@ def test_gdf(item_id, attributes, epsg, first_point):
     assert set(gdf.geom_type) == {"Point"}
     first = gdf.geometry.iloc[0]
     assert (first.x, first.y) == first_point
+
+
+@needs_geopandas
+def test_gdf_on_a_table_is_a_dataframe():
+    gdf = query("113761").gdf
+    assert type(gdf) is pd.DataFrame
+    assert logical_dtypes(gdf) == TABLE_DF
+    assert list(gdf.columns) == list(TABLE_DF)
+    assert len(gdf) == 5
 
 
 # --- .sdf ---------------------------------------------------------------------
