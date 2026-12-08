@@ -1,16 +1,15 @@
-import os
 import pytest
 import hashlib
-from unittest.mock import MagicMock, patch, mock_open
+from unittest.mock import MagicMock
+import httpx
 from kapipy.job_result import JobResult, DownloadResult, JobStatus
+from kapipy.session_manager import SessionManager
 
 
 @pytest.fixture
 def mock_session():
-    """Mocked SessionManager with get() and headers."""
-    session = MagicMock()
-    session.headers = {"Authorization": "Bearer test"}
-    return session
+    """Mocked SessionManager with get()."""
+    return MagicMock()
 
 
 @pytest.fixture
@@ -111,33 +110,37 @@ def test_output_fails(sample_payload, mock_session):
 # JobResult.download()
 # -----------------------------------------------------------------------------
 
-@patch("os.makedirs")
-@patch("os.path.exists", return_value=True)
-@patch("os.path.getsize", return_value=1234)
-@patch("builtins.open", new_callable=mock_open, read_data=b"filecontent")
-@patch("httpx.Client")
-def test_download_success(mock_httpx, mock_openfile, mock_getsize, mock_exists, mock_makedirs, sample_payload, mock_session, tmp_path):
-    job = JobResult(sample_payload, mock_session)
-    job._last_response["state"] = "complete"
+def test_download_success(sample_payload, tmp_path):
+    """One streamed GET through the session, following the redirect to file storage."""
+    seen = []
 
-    # mock HTTPX behavior
-    mock_client = mock_httpx.return_value.__enter__.return_value
-    mock_response = MagicMock()
-    mock_response.url = "https://cdn.example.com/file.zip"
-    mock_response.iter_bytes.return_value = [b"filecontent"]
-    mock_response.raise_for_status.return_value = None
-    mock_client.get.return_value = mock_response
-    mock_client.stream.return_value.__enter__.return_value = mock_response
+    def handler(request):
+        seen.append(request)
+        if request.url.host == "example.com":
+            return httpx.Response(302, headers={"Location": "https://cdn.example.net/file.zip"})
+        return httpx.Response(200, content=b"filecontent")
+
+    session = SessionManager(
+        api_key="dummy-key",
+        api_url="https://example.com/api/",
+        service_url="https://example.com/",
+        wfs_url="https://example.com/wfs/",
+        transport=httpx.MockTransport(handler),
+    )
+    job = JobResult(sample_payload, session)
 
     result = job.download(folder=str(tmp_path))
 
     assert isinstance(result, DownloadResult)
-    assert result.filename.endswith(".zip")
-    assert result.file_size_bytes == 1234
-    assert result.final_url == "https://cdn.example.com/file.zip"
+    assert result.filename == "test_job.zip"
+    assert result.file_size_bytes == len(b"filecontent")
+    assert result.final_url == "https://cdn.example.net/file.zip"
     assert job.downloaded
-    assert os.path.basename(result.file_path).endswith(".zip")
     assert result.checksum == hashlib.sha256(b"filecontent").hexdigest()
+    with open(result.file_path, "rb") as f:
+        assert f.read() == b"filecontent"
+    assert [r.url.host for r in seen] == ["example.com", "cdn.example.net"]
+    assert "Authorization" not in seen[1].headers
 
 
 def test_download_raises_no_download_url(sample_payload, mock_session):

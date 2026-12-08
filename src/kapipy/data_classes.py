@@ -632,8 +632,7 @@ class BaseItem(ABC):
             )
 
         export_details = request_export(
-            self._session.api_url,
-            self._session.api_key,
+            self._session,
             self.id,
             self.type,
             self.kind,
@@ -694,8 +693,7 @@ class BaseItem(ABC):
         )
 
         return validate_export_params(
-            self._session.api_url,
-            self._session.api_key,
+            self._session,
             self.id,
             self.type,
             self.kind,

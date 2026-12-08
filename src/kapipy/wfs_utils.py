@@ -1,21 +1,22 @@
-import httpx
 import os
 import tempfile
 import json
 import logging
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from tenacity import (
     retry,
     stop_after_attempt,
     wait_exponential,
     wait_random,
     RetryError,
-    retry_if_not_exception_type,
     retry_if_exception_type,
 )
 
-from .custom_errors import BadRequest, HTTPError, ServerError
+from .custom_errors import HTTPError, TransportError
+
+if TYPE_CHECKING:
+    from .session_manager import SessionManager
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +29,9 @@ DEFAULT_SRSNAME = "EPSG:2193"
 MAX_PAGE_FETCHES = 1000
 DEFAULT_FEATURES_PER_PAGE = 10000
 
-_http_client = httpx.Client(
-    timeout=httpx.Timeout(connect=15, read=90, write=30, pool=10)
-)
+# The request headers recorded in the audit log. The session adds the
+# Authorization header itself, so it never appears here.
+WFS_REQUEST_HEADERS = {"Content-Type": "application/x-www-form-urlencoded"}
 
 
 def _get_kapipy_temp_file(suffix=".geojson", prefix="wfs_") -> str:
@@ -54,28 +55,18 @@ def _get_kapipy_temp_file(suffix=".geojson", prefix="wfs_") -> str:
 
 
 # --- Internal helper to fetch a single page ---
+# Network errors and timeouts are retried here until B21 moves retry into the
+# session.
 @retry(
-    retry=(
-        retry_if_exception_type(httpx.RequestError)
-        | retry_if_exception_type(httpx.ReadTimeout)
-    ),
+    retry=retry_if_exception_type(TransportError),
     stop=stop_after_attempt(3),
     wait=wait_exponential(multiplier=1, min=2, max=10) + wait_random(0, 3),
     reraise=True,
 )
-def _fetch_single_page_data(url: str, headers: dict, params: dict, timeout=30) -> dict:
+def _fetch_single_page_data(session: "SessionManager", url: str, params: dict) -> dict:
     try:
-        response = _http_client.post(url, headers=headers, data=params, timeout=timeout)
-        response.raise_for_status()
-        return response.json()
-    except httpx.HTTPStatusError as e:
-        status = e.response.status_code if e.response else None
-        if status and 400 <= status < 500:
-            raise BadRequest(
-                f"Bad request ({status}): {getattr(e.response, 'text', '')}"
-            )
-        raise
-    except httpx.RequestError as e:
+        return session.post(url, data=params, headers=WFS_REQUEST_HEADERS)
+    except TransportError as e:
         logger.warning(f"Request failed for URL {url}: {e}")
         raise
 
@@ -113,8 +104,8 @@ def _build_wfs_params(
 
 # --- DISK mode implementation ---
 def _download_to_disk(
+    session: "SessionManager",
     url: str,
-    headers: dict,
     wfs_params: dict,
     temp_file_path: str,
     page_count: int,
@@ -137,8 +128,8 @@ def _download_to_disk(
             wfs_params["count"] = page_count
 
             try:
-                page_data = _fetch_single_page_data(url, headers, wfs_params)
-            except (BadRequest, HTTPError, RetryError) as e:
+                page_data = _fetch_single_page_data(session, url, wfs_params)
+            except (HTTPError, RetryError) as e:
                 logger.error(f"Error fetching page {pages_fetched}: {e}")
                 raise
             if not page_data or not isinstance(page_data, dict):
@@ -180,8 +171,8 @@ def _download_to_disk(
 
 # --- MEMORY mode implementation ---
 def _download_to_memory(
+    session: "SessionManager",
     url: str,
-    headers: dict,
     wfs_params: dict,
     page_count: int,
     result_record_count: int | None,
@@ -197,8 +188,8 @@ def _download_to_memory(
         wfs_params["count"] = page_count
 
         try:
-            page_data = _fetch_single_page_data(url, headers, wfs_params)
-        except (BadRequest, HTTPError, RetryError) as e:
+            page_data = _fetch_single_page_data(session, url, wfs_params)
+        except (HTTPError, RetryError) as e:
             logger.error(f"Error fetching page {pages_fetched}: {e}")
             raise
 
@@ -233,7 +224,7 @@ def _download_to_memory(
 def download_wfs_data(
     url: str,
     typeNames: str,
-    api_key: str,
+    session: "SessionManager",
     srsName: str = DEFAULT_SRSNAME,
     cql_filter: str = None,
     bbox: str = None,
@@ -249,15 +240,10 @@ def download_wfs_data(
     - In DISK mode: streams to a GeoJSON file (safe, low memory).
     - In MEMORY mode: stores all features in memory (fast but risky for large data).
     """
-    if not api_key:
-        raise HTTPError("API key must be provided.")
+    if session is None:
+        raise HTTPError("A session must be provided.")
     if not typeNames:
         raise HTTPError("Typenames must be provided.")
-
-    headers = {
-        "Authorization": f"key {api_key}",
-        "Content-Type": "application/x-www-form-urlencoded",
-    }
 
     if result_record_count is not None and result_record_count < page_count:
         page_count = result_record_count
@@ -275,7 +261,7 @@ def download_wfs_data(
                 f"No temp_file_path specified; using system temp file: '{temp_file_path}'"
             )
         total_features = _download_to_disk(
-            url, headers, wfs_params, temp_file_path, page_count, result_record_count
+            session, url, wfs_params, temp_file_path, page_count, result_record_count
         )
         response = {
             "file_path": os.path.abspath(temp_file_path),
@@ -283,7 +269,7 @@ def download_wfs_data(
         }
     elif cache_mode == "MEMORY":
         geojson = _download_to_memory(
-            url, headers, wfs_params, page_count, result_record_count
+            session, url, wfs_params, page_count, result_record_count
         )
         response = {
             "geojson": geojson,
@@ -292,7 +278,6 @@ def download_wfs_data(
     else:
         raise ValueError("Invalid cache_mode. Use 'DISK' or 'MEMORY'.")
 
-    headers.pop("Authorization", None)
     wfs_params.pop("startIndex", None)
     wfs_params.pop("count", None)
 
@@ -300,7 +285,7 @@ def download_wfs_data(
         "request_url": url,
         "request_method": "POST",
         "request_time": request_datetime,
-        "request_headers": headers,
+        "request_headers": dict(WFS_REQUEST_HEADERS),
         "request_params": wfs_params,
         "cache_mode": cache_mode,
         "response": response,
