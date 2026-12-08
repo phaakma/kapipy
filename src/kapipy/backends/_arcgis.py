@@ -15,6 +15,7 @@ from ._pandas import DTYPES, attribute_frame
 
 GEOMETRY_COLUMN = "SHAPE"
 OBJECTID_COLUMN = "OBJECTID"
+CURVE_KEYS = ("curveRings", "curvePaths")
 
 NOT_INSTALLED_HINT = (
     "Install it with `pip install kapipy[arcgis]`. In an ArcGIS Pro conda "
@@ -90,13 +91,14 @@ class ArcgisBackend:
         return frame
 
     # --- inbound ---------------------------------------------------------
-    # Only recognition for now: reading filter geometry from an SEDF moves
-    # here in B27. Until then the backend has no `read_filter_geometry`, so
-    # it takes no part in filter recognition.
 
     def is_native(self, obj: Any) -> bool:
-        """Whether obj is a Spatially Enabled DataFrame: a DataFrame whose
-        ``spatial.name`` names a geometry column. A plain DataFrame is not."""
+        """Whether obj is a Spatially Enabled DataFrame (a DataFrame whose
+        ``spatial.name`` names a geometry column; a plain DataFrame is not)
+        or an ``arcgis.geometry.Geometry``. Never imports arcgis."""
+        geometry_module = sys.modules.get("arcgis.geometry")
+        if geometry_module is not None and isinstance(obj, geometry_module.Geometry):
+            return True
         if "arcgis.features" not in sys.modules:
             return False
         pd = sys.modules.get("pandas")
@@ -106,3 +108,45 @@ class ArcgisBackend:
             return obj.spatial.name is not None
         except Exception:
             return False
+
+    def read_filter_geometry(self, obj: Any) -> tuple[list, Any]:
+        """
+        The geometries (shapely) and the CRS of an SEDF or an arcgis Geometry.
+
+        Each geometry is read through its ``__geo_interface__``, never
+        ``as_shapely``, which repairs geometry and drops curves. The CRS is
+        the ``latestWkid``, else the ``wkid``, else the WKT, of the spatial
+        reference, or ``None`` if there is none. The caller's object is not
+        changed.
+
+        Raises:
+            ValueError: If a geometry has true curves, which GeoJSON cannot
+                hold.
+        """
+        from arcgis.geometry import Geometry
+
+        if isinstance(obj, Geometry):
+            geoms, sr = [obj], obj.spatial_reference
+        else:
+            geoms, sr = list(obj[obj.spatial.name]), obj.spatial.sr
+        return [_to_shapely(g) for g in geoms if g is not None], _crs_input(sr)
+
+
+def _to_shapely(geom: Any) -> Any:
+    from shapely.geometry import shape
+
+    if any(key in geom for key in CURVE_KEYS):
+        raise ValueError(
+            "A filter geometry has true curves (arcs or Bezier curves), which "
+            "kapipy cannot read. Densify it first, for example with "
+            "the Densify geoprocessing tool."
+        )
+    return shape(geom.__geo_interface__)
+
+
+def _crs_input(sr: Any) -> Any:
+    """The CRS of an arcgis spatial reference, for pyproj.CRS.from_user_input."""
+    if not sr:
+        return None
+    get = sr.get if hasattr(sr, "get") else lambda k: getattr(sr, k, None)
+    return get("latestWkid") or get("wkid") or get("wkt") or None

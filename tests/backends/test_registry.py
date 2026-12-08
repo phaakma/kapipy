@@ -132,7 +132,7 @@ def test_inbound_order_builtins_first_then_priority_then_registration():
     backends.register(FakeBackend("early", inbound=True), priority=5)
     backends.register(FakeBackend("output_only"))
     names = [b.name for b in _registry.inbound_backends()]
-    assert names == ["early", "geopandas", "late", "later"]
+    assert names == ["early", "geopandas", "arcgis", "late", "later"]
 
 
 def test_builtin_availability_is_checked_once(monkeypatch):

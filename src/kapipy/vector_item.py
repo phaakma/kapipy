@@ -4,16 +4,12 @@ from typing import TYPE_CHECKING, Any, Union
 import logging
 
 from .data_classes import BaseItem, VectorItemData
-from .conversion import (
-    bbox_sdf_into_cql_filter,
-    geom_sdf_into_cql_filter,
-    bbox_gdf_into_cql_filter,
-    geom_gdf_into_cql_filter,
-    get_data_type,
-    unsupported_geometry_error,
-)
+from ._geometry import bbox_cql_filter, geometry_cql_filter, read_filter
 
 if TYPE_CHECKING:
+    import geopandas as gpd
+    import pandas as pd
+
     from .wfs_response import WFSResponse
 
 logger = logging.getLogger(__name__)
@@ -63,11 +59,11 @@ class VectorItem(BaseItem):
             out_fields (str, list of strings, optional): Attribute fields to include in the response.
             result_record_count (int, optional): Restricts the maximum number of results to return.
             bbox (str, optional): A WFS bbox string, passed to the service unchanged.
-            bbox_geometry (gdf or sdf): A dataframe that is converted to a bounding box and used to spatially filter the response.
-                It is projected to the layer's native CRS, and the bounding box is written in that CRS's EPSG axis order.
+            bbox_geometry (gdf or sdf): A dataframe of any geometry type whose bounding box is used to spatially filter the response.
+                It is projected with pyproj to the layer's native CRS, and the bounding box is written in that CRS's EPSG axis order.
                 A GeoDataFrame with no CRS is assumed to be in the layer's native CRS.
             filter_geometry (gdf or sdf): A dataframe that is used to spatially filter the response.
-                It is projected to the layer's native CRS, and its WKT is written in that CRS's EPSG axis order.
+                Its geometries are projected with pyproj to the layer's native CRS and unioned, and its WKT is written in that CRS's EPSG axis order.
                 A GeoDataFrame with no CRS is assumed to be in the layer's native CRS.
             **kwargs: Additional parameters for the WFS query.
 
@@ -75,7 +71,8 @@ class VectorItem(BaseItem):
             WFSResponse: The features, with a flag saying whether they are a changeset.
 
         Raises:
-            ValueError: If the arguments conflict, or a changeset cannot be requested.
+            ValueError: If the arguments conflict, a changeset cannot be requested,
+                or a filter geometry has true curves.
             TypeError: If bbox_geometry or filter_geometry is not a GeoDataFrame or spatially enabled DataFrame.
         """
 
@@ -101,48 +98,25 @@ class VectorItem(BaseItem):
             )
 
         if bbox_geometry is not None:
-            data_type = get_data_type(bbox_geometry)
-            if data_type == "sdf":
-                cql_filter = bbox_sdf_into_cql_filter(
-                    sdf=bbox_geometry,
-                    geometry_field=self.data.geometry_field,
-                    srid=self.data.crs.srid,
-                    cql_filter=cql_filter,
-                )
-            elif data_type == "gdf":
-                cql_filter = bbox_gdf_into_cql_filter(
-                    gdf=bbox_geometry,
-                    geometry_field=self.data.geometry_field,
-                    srid=self.data.crs.srid,
-                    cql_filter=cql_filter,
-                )
-            else:
-                raise unsupported_geometry_error(
-                    "bbox_geometry", bbox_geometry, QUERY_GEOMETRY_TYPES
-                )
+            geoms, crs = read_filter(bbox_geometry, "bbox_geometry", QUERY_GEOMETRY_TYPES)
+            cql_filter = bbox_cql_filter(
+                geoms,
+                crs,
+                geometry_field=self.data.geometry_field,
+                srid=self.data.crs.srid,
+                cql_filter=cql_filter,
+            )
 
         if filter_geometry is not None:
-            data_type = get_data_type(filter_geometry)
-            if data_type == "sdf":
-                cql_filter = geom_sdf_into_cql_filter(
-                    sdf=filter_geometry,
-                    geometry_field=self.data.geometry_field,
-                    srid=self.data.crs.srid,
-                    cql_filter=cql_filter,
-                    spatial_rel=spatial_rel,
-                )
-            elif data_type == "gdf":
-                cql_filter = geom_gdf_into_cql_filter(
-                    gdf=filter_geometry,
-                    geometry_field=self.data.geometry_field,
-                    srid=self.data.crs.srid,
-                    cql_filter=cql_filter,
-                    spatial_rel=spatial_rel,
-                )
-            else:
-                raise unsupported_geometry_error(
-                    "filter_geometry", filter_geometry, QUERY_GEOMETRY_TYPES
-                )
+            geoms, crs = read_filter(filter_geometry, "filter_geometry", QUERY_GEOMETRY_TYPES)
+            cql_filter = geometry_cql_filter(
+                geoms,
+                crs,
+                geometry_field=self.data.geometry_field,
+                srid=self.data.crs.srid,
+                spatial_rel=spatial_rel,
+                cql_filter=cql_filter,
+            )
 
         if out_sr is None:
             out_sr = self.data.crs.srid

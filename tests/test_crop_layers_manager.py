@@ -145,3 +145,25 @@ def test_get_unknown_id_raises_key_error(gisk, portal):
     with pytest.raises(KeyError, match="10870"):
         crop_layers.get(2005).get(10870)
     assert_only_portal_called(portal)
+
+
+def _crop_feature():
+    from kapipy.crop_layers_manager import CropFeature
+
+    ring = [[174, -41], [175, -41], [175, -40], [174, -41]]
+    return CropFeature(id=1, name="x", url="u", geometry={"type": "Polygon", "coordinates": [ring]})
+
+
+@pytest.mark.backend("geopandas")
+def test_crop_feature_gdf_through_backend():
+    gdf = _crop_feature().gdf
+    assert list(gdf.columns) == ["id", "name", "url", "geometry"]
+    assert gdf.crs.to_epsg() == 4326
+    assert str(gdf["id"].dtype) == "Int64"
+
+
+@pytest.mark.backend("arcgis")
+def test_crop_feature_sdf_through_backend():
+    sdf = _crop_feature().sdf
+    assert list(sdf.columns) == ["id", "name", "url", "OBJECTID", "SHAPE"]
+    assert sdf.spatial.sr["wkid"] == 4326

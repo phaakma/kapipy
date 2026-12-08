@@ -11,13 +11,25 @@ import pandas as pd
 import pytest
 from shapely.geometry import box
 
-from kapipy.conversion import (
-    bbox_gdf_into_cql_filter,
-    bbox_sdf_into_cql_filter,
+from kapipy._geometry import (
+    bbox_cql_filter,
     crs_is_north_first,
-    geom_gdf_into_cql_filter,
-    geom_sdf_into_cql_filter,
+    geometry_cql_filter,
+    read_filter,
 )
+
+
+# The query path: recognise the frame, then build the CQL.
+def bbox_gdf_into_cql_filter(frame, geometry_field, srid):
+    return bbox_cql_filter(*read_filter(frame, "bbox_geometry", ""), geometry_field, srid)
+
+
+def geom_gdf_into_cql_filter(frame, geometry_field, srid):
+    return geometry_cql_filter(*read_filter(frame, "filter_geometry", ""), geometry_field, srid)
+
+
+bbox_sdf_into_cql_filter = bbox_gdf_into_cql_filter
+geom_sdf_into_cql_filter = geom_gdf_into_cql_filter
 
 
 

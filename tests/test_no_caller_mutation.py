@@ -1,54 +1,42 @@
 """Tests that kapipy never changes the caller's data (findings 16, 21, 22; triage R2)."""
 
-import copy
-
 import pytest
 
-from kapipy import conversion
-from kapipy.conversion import (
-    bbox_gdf_into_cql_filter,
-    bbox_sdf_into_cql_filter,
-    gdf_to_single_extent_geojson,
-    gdf_to_single_polygon_geojson,
-    geojson_to_featureset,
-    geom_gdf_into_cql_filter,
-    geom_sdf_into_cql_filter,
-    project_sdf,
-    sdf_to_single_polygon_geojson,
+from kapipy._geometry import (
+    bbox_cql_filter,
+    export_extent,
+    geometry_cql_filter,
+    read_filter,
 )
-from kapipy.data_classes import FieldDef
-from kapipy.gis import has_arcpy
 
 needs_arcgis = pytest.mark.backend("arcgis")
 needs_geopandas = pytest.mark.backend("geopandas")
 
 NZTM_BOX = [[1750000, 5420000], [1750000, 5430000], [1760000, 5430000], [1760000, 5420000], [1750000, 5420000]]
 
+# Finding 21 (geojson_to_featureset changing the item's FieldDefs) went with
+# the FeatureSet route: the feature table copies its input
+# (tests/backends/test_feature_table.py).
 
-# --- finding 21: geojson_to_featureset and the item's FieldDefs ---------------
+
+def _export_polygon(frame):
+    return export_extent(*read_filter(frame, "filter_geometry", ""))
 
 
-@needs_arcgis
-def test_geojson_to_featureset_leaves_field_defs_unchanged():
-    """An unparseable date is sent as a string without changing the item's FieldDef."""
-    fields = [FieldDef(name="id", type="integer"), FieldDef(name="when", type="date")]
-    before = copy.deepcopy(fields)
-    geojson = {
-        "type": "FeatureCollection",
-        "features": [
-            {
-                "type": "Feature",
-                "geometry": {"type": "Point", "x": 1.0, "y": 2.0},
-                "properties": {"id": 1, "when": "not a date"},
-            }
-        ],
-    }
+def _export_bbox(frame):
+    return export_extent(*read_filter(frame, "bbox_geometry", ""), bbox=True)
 
-    fs = geojson_to_featureset(geojson, "esriGeometryPoint", fields)
 
-    assert fields == before
-    when = next(f for f in fs.fields if f["name"] == "when")
-    assert when["type"] == "esriFieldTypeString"
+def _bbox_cql(frame, srid=4326):
+    return bbox_cql_filter(*read_filter(frame, "bbox_geometry", ""), "shape", srid)
+
+
+def _geom_cql(frame, srid=4326):
+    return geometry_cql_filter(*read_filter(frame, "filter_geometry", ""), "shape", srid)
+
+
+HELPERS = [_export_polygon, _export_bbox, _bbox_cql, _geom_cql]
+HELPER_IDS = ["polygon-extent", "bbox-extent", "bbox-cql", "geom-cql"]
 
 
 # --- finding 22: GeoDataFrames without a CRS -------------------------------
@@ -65,16 +53,7 @@ WGS_BOX = [[174, -41], [174, -40], [175, -40], [175, -41], [174, -41]]
 
 
 @needs_geopandas
-@pytest.mark.parametrize(
-    "helper",
-    [
-        gdf_to_single_polygon_geojson,
-        gdf_to_single_extent_geojson,
-        lambda gdf: bbox_gdf_into_cql_filter(gdf, "shape", 4326),
-        lambda gdf: geom_gdf_into_cql_filter(gdf, "shape", 4326),
-    ],
-    ids=["polygon-geojson", "extent-geojson", "bbox-cql", "geom-cql"],
-)
+@pytest.mark.parametrize("helper", HELPERS, ids=HELPER_IDS)
 def test_gdf_helpers_leave_caller_crs_unset(helper):
     gdf = _gdf_without_crs(WGS_BOX)
     before = gdf.copy()
@@ -85,7 +64,7 @@ def test_gdf_helpers_leave_caller_crs_unset(helper):
     assert gdf.equals(before)
 
 
-# --- finding 16: project_sdf -----------------------------------------------
+# --- finding 16: SEDF filters are read, never reprojected in place ---------
 
 
 def _nztm_sdf():
@@ -103,53 +82,23 @@ def _snapshot(sdf):
 
 
 @needs_arcgis
-@pytest.mark.parametrize(
-    "use_arcpy",
-    [pytest.param(True, marks=pytest.mark.skipif(not has_arcpy, reason="arcpy not available")), False],
-    ids=["arcpy", "pyproj"],
-)
-def test_project_sdf_leaves_caller_frame_unchanged(monkeypatch, use_arcpy):
-    monkeypatch.setattr(conversion, "has_arcpy", use_arcpy)
-    sdf = _nztm_sdf()
-    before = _snapshot(sdf)
-
-    projected = project_sdf(sdf, target_wkid=4326)
-
-    assert projected is not sdf
-    assert _snapshot(sdf) == before
-    assert projected.spatial.sr.wkid == 4326
-    x, y = projected["SHAPE"][0].centroid
-    assert 172 < x < 179 and -48 < y < -34
-
-
-@needs_arcgis
-@pytest.mark.parametrize("use_arcpy", [True, False], ids=["arcpy", "pyproj"])
-def test_project_sdf_same_crs_short_circuits(monkeypatch, use_arcpy):
-    """Both branches return the frame untouched when it is already in the target CRS."""
-    monkeypatch.setattr(conversion, "has_arcpy", use_arcpy)
-    sdf = _nztm_sdf()
-    before = _snapshot(sdf)
-
-    result = project_sdf(sdf, target_wkid=2193)
-
-    assert result is sdf
-    assert _snapshot(sdf) == before
-
-
-@needs_arcgis
-@pytest.mark.parametrize(
-    "helper",
-    [
-        sdf_to_single_polygon_geojson,
-        lambda sdf: bbox_sdf_into_cql_filter(sdf, "shape", 4326),
-        lambda sdf: geom_sdf_into_cql_filter(sdf, "shape", 4326),
-    ],
-    ids=["polygon-geojson", "bbox-cql", "geom-cql"],
-)
+@pytest.mark.parametrize("helper", HELPERS, ids=HELPER_IDS)
 def test_sdf_filter_helpers_leave_caller_frame_unchanged(helper):
+    """Reprojecting a 2193 SEDF to 4326 works on shapely copies, not the frame."""
     sdf = _nztm_sdf()
     before = _snapshot(sdf)
 
     helper(sdf)
 
     assert _snapshot(sdf) == before
+
+
+@needs_arcgis
+def test_sdf_extent_is_reprojected_with_pyproj():
+    sdf = _nztm_sdf()
+
+    extent = _export_polygon(sdf)
+
+    xs = [x for x, _ in extent["coordinates"][0]]
+    ys = [y for _, y in extent["coordinates"][0]]
+    assert all(172 < x < 179 for x in xs) and all(-48 < y < -34 for y in ys)

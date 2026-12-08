@@ -1,7 +1,7 @@
 import logging
-from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta, timezone
-from typing import List, Optional, Dict, Any, Union
+from dataclasses import asdict, dataclass
+from datetime import timedelta
+from typing import TYPE_CHECKING, List, Optional, Dict, Any, Union
 from abc import ABC, abstractmethod
 import re
 from .export import validate_export_params, request_export
@@ -16,15 +16,15 @@ from ._query import (
     utc_now,
     type_name_for,
 )
-from .conversion import (
-    get_data_type,
-    unsupported_geometry_error,
-    sdf_to_single_polygon_geojson,
-    gdf_to_single_polygon_geojson,
-    arcgis_polygon_to_geojson,
-    gdf_to_single_extent_geojson,
-    export_extent_geojson,
-)
+from ._geometry import WGS84, export_extent, read_filter
+
+if TYPE_CHECKING:
+    import geopandas as gpd
+    import pandas as pd
+
+    from .audit_manager import AuditManager
+    from .content_manager import ContentManager
+    from .session_manager import SessionManager
 
 logger = logging.getLogger(__name__)
 
@@ -678,44 +678,25 @@ class BaseItem(ABC):
             out_sr = out_sr if out_sr is not None else self.data.crs.srid
             crs = f"EPSG:{out_sr}"
 
-            ## Since a bbox_geometry ends up as a Polygon with four points anyway, we can just convert  
-            ## the bbox_geometry to the necessary format and assign to the filter_geometry variable
-            ## and it will get processed exactly the same.  
+            # A bbox_geometry becomes its WGS84 bounding box, then goes the
+            # same way as a filter_geometry. Reprojection is pyproj's.
 
             if bbox_geometry is not None:
-                data_type = get_data_type(bbox_geometry)
-                if data_type == "sdf":
-                    filter_geometry = arcgis_polygon_to_geojson(bbox_geometry.spatial.bbox)
-                elif data_type == "gdf":
-                    filter_geometry = gdf_to_single_extent_geojson(bbox_geometry)
-                elif data_type == "ARCGIS_POLYGON":
-                    filter_geometry = arcgis_polygon_to_geojson(bbox_geometry)
-                else:
-                    raise unsupported_geometry_error(
-                        "bbox_geometry",
-                        bbox_geometry,
-                        "a GeoDataFrame, a spatially enabled DataFrame or an ArcGIS Polygon",
-                    )
+                geoms, filter_crs = read_filter(
+                    bbox_geometry,
+                    "bbox_geometry",
+                    "a GeoDataFrame, a spatially enabled DataFrame or an ArcGIS Polygon",
+                )
+                filter_geometry = export_extent(geoms, filter_crs, bbox=True)
 
             elif filter_geometry is not None:
-                data_type = get_data_type(filter_geometry)
-                if data_type == "geojson":
-                    pass  # already in the form the export API takes
-                elif data_type == "sdf":
-                    filter_geometry = sdf_to_single_polygon_geojson(filter_geometry)
-                elif data_type == "gdf":
-                    filter_geometry = gdf_to_single_polygon_geojson(filter_geometry)
-                elif data_type == "ARCGIS_POLYGON":
-                    filter_geometry = arcgis_polygon_to_geojson(filter_geometry)
-                else:
-                    raise unsupported_geometry_error(
-                        "filter_geometry",
-                        filter_geometry,
-                        "a GeoJSON geometry dictionary, a GeoDataFrame, a spatially enabled DataFrame or an ArcGIS Polygon",
-                    )
-
-            if filter_geometry is not None:
-                filter_geometry = export_extent_geojson(filter_geometry)
+                geoms, filter_crs = read_filter(
+                    filter_geometry,
+                    "filter_geometry",
+                    "a GeoJSON geometry dictionary, a GeoDataFrame, a spatially enabled DataFrame or an ArcGIS Polygon",
+                    geojson_crs=WGS84,
+                )
+                filter_geometry = export_extent(geoms, filter_crs)
 
         export_format = self._resolve_export_format(export_format)
 

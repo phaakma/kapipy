@@ -1,12 +1,16 @@
 # job_result.py
 
 import logging
+from typing import TYPE_CHECKING
 import os
 import time
 from dataclasses import dataclass
 import hashlib
 
 from .custom_errors import TransportError
+
+if TYPE_CHECKING:
+    from .session_manager import SessionManager
 
 logger = logging.getLogger(__name__)
 

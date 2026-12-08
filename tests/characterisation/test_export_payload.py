@@ -128,11 +128,11 @@ def test_geojson_filter_geometry_is_sent_clockwise():
 
 BBOX_CLOCKWISE_FROM_EAST = polygon((174.75, -41.25), (174.5, -41.25), (174.5, -41.0), (174.75, -41.0), (174.75, -41.25))
 
-# (argument, frame) -> extent. The .gdf and .sdf bbox rings start at different
-# corners.
+# (argument, frame) -> extent. Since B27 a .gdf and an .sdf give the same
+# extent: both are read into shapely and boxed by core.
 WGS84_EXTENTS = [
     pytest.param("bbox_geometry", _gdf, BBOX_CLOCKWISE_FROM_EAST, id="bbox-gdf", marks=needs_geopandas),
-    pytest.param("bbox_geometry", _sdf, CLOCKWISE_FROM_GEOJSON, id="bbox-sdf", marks=needs_arcgis),
+    pytest.param("bbox_geometry", _sdf, BBOX_CLOCKWISE_FROM_EAST, id="bbox-sdf", marks=needs_arcgis),
     pytest.param("filter_geometry", _gdf, CLOCKWISE_FROM_GEOJSON, id="filter-gdf", marks=needs_geopandas),
     pytest.param("filter_geometry", _sdf, CLOCKWISE_FROM_GEOJSON, id="filter-sdf", marks=needs_arcgis),
 ]
@@ -163,11 +163,12 @@ NZTM_SQUARE_WGS84_ENVELOPE = polygon(
     (174.697774639699, -37.03423442704711),
 )
 
-# A .gdf bbox is taken after reprojecting to WGS84; an .sdf bbox is taken in
-# the frame's CRS and then reprojected, so it is the reprojected square.
+# A bbox is taken after reprojecting to WGS84, for a .gdf and an .sdf alike.
+# (Before B27 an .sdf bbox was taken in the frame's CRS and then reprojected,
+# so it was the reprojected square.)
 NZTM_EXTENTS = [
     pytest.param("bbox_geometry", _gdf, NZTM_SQUARE_WGS84_ENVELOPE, id="bbox-gdf", marks=needs_geopandas),
-    pytest.param("bbox_geometry", _sdf, NZTM_SQUARE_IN_WGS84, id="bbox-sdf", marks=needs_arcgis),
+    pytest.param("bbox_geometry", _sdf, NZTM_SQUARE_WGS84_ENVELOPE, id="bbox-sdf", marks=needs_arcgis),
     pytest.param("filter_geometry", _gdf, NZTM_SQUARE_IN_WGS84, id="filter-gdf", marks=needs_geopandas),
     pytest.param("filter_geometry", _sdf, NZTM_SQUARE_IN_WGS84, id="filter-sdf", marks=needs_arcgis),
 ]

@@ -11,11 +11,7 @@ import respx
 from dacite import from_dict
 from shapely.geometry import LinearRing, MultiPolygon, Point, Polygon, shape
 
-from kapipy.conversion import (
-    esri_json_to_geojson,
-    export_extent_geojson,
-    geom_gdf_into_cql_filter,
-)
+from kapipy._geometry import export_extent_geojson, geometry_cql_filter, read_filter
 from kapipy.gis import GISK
 from kapipy.vector_item import VectorItem
 from sample_api_data import LAYER_JSON
@@ -164,7 +160,7 @@ def test_cql_filter_has_no_vertex_limit():
     import geopandas as gpd
 
     gdf = gpd.GeoDataFrame(geometry=[ring_of_n_vertices(1200)], crs="EPSG:4326")
-    cql = geom_gdf_into_cql_filter(gdf, "shape", 4326)
+    cql = geometry_cql_filter(*read_filter(gdf, "filter_geometry", ""), "shape", 4326)
     assert cql.startswith("INTERSECTS(shape,POLYGON")
 
 
@@ -215,34 +211,75 @@ def test_reprojected_esri_polygon_keeps_hole(as_sdf):
     assert shape(exported).area == pytest.approx(outer * (1 - 0.36), rel=0.01)
 
 
+def _read_esri(rings):
+    from arcgis.geometry import Polygon as EsriPolygon
+
+    from kapipy.backends import ArcgisBackend
+
+    geom = EsriPolygon({"rings": rings, "spatialReference": {"wkid": 2193}})
+    geoms, crs = ArcgisBackend().read_filter_geometry(geom)
+    assert crs == 2193
+    return geoms[0]
+
+
+@pytest.mark.backend("arcgis")
 def test_esri_multipart_polygon_becomes_multipolygon():
     """Finding 13: two Esri outer rings are two polygons, not a polygon with a hole."""
-    esri = {
-        "rings": [
+    geom = _read_esri(
+        [
             [[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]],
             [[5, 5], [5, 6], [6, 6], [6, 5], [5, 5]],
         ]
-    }
-    geojson = esri_json_to_geojson(esri, "polygon")
+    )
 
-    assert geojson["type"] == "MultiPolygon"
-    assert shape(geojson).area == pytest.approx(2)
-    # RFC 7946: outer rings anticlockwise
-    assert all(ring.is_ccw for ring in exterior_rings(geojson))
+    assert geom.geom_type == "MultiPolygon"
+    assert geom.is_valid
+    assert geom.area == pytest.approx(2)
 
 
+@pytest.mark.backend("arcgis")
 def test_esri_polygon_with_hole():
     """Finding 13: an anticlockwise Esri ring is a hole in the outer ring containing it."""
-    esri = {
-        "rings": [
+    geom = _read_esri(
+        [
             [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]],
             [[2, 2], [8, 2], [8, 8], [2, 8], [2, 2]],
         ]
-    }
-    geojson = esri_json_to_geojson(esri, "polygon")
+    )
 
-    assert geojson["type"] == "Polygon"
-    assert len(geojson["coordinates"]) == 2
-    assert shape(geojson).area == pytest.approx(64)
-    assert LinearRing(geojson["coordinates"][0]).is_ccw
-    assert not LinearRing(geojson["coordinates"][1]).is_ccw
+    assert geom.geom_type == "Polygon"
+    assert len(geom.interiors) == 1
+    assert geom.area == pytest.approx(64)
+
+
+@pytest.mark.backend("arcgis")
+def test_esri_hole_lands_in_its_own_shell():
+    """With two shells, a hole listed last belongs to the shell that contains it."""
+    geom = _read_esri(
+        [
+            [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]],
+            [[20, 20], [20, 30], [30, 30], [30, 20], [20, 20]],
+            [[22, 22], [28, 22], [28, 28], [22, 28], [22, 22]],
+        ]
+    )
+
+    assert geom.geom_type == "MultiPolygon"
+    assert geom.is_valid
+    assert geom.area == pytest.approx(200 - 36)
+
+
+@pytest.mark.backend("arcgis")
+def test_curved_esri_geometry_raises():
+    """A true curve cannot go through GeoJSON, so it raises rather than being dropped."""
+    from arcgis.geometry import Geometry
+
+    from kapipy.backends import ArcgisBackend
+
+    curved = Geometry(
+        {
+            "curveRings": [[[0, 0], [0, 10], {"c": [[10, 0], [5, 5]]}]],
+            "spatialReference": {"wkid": 2193},
+        }
+    )
+    with pytest.raises(ValueError, match="curves"):
+        ArcgisBackend().read_filter_geometry(curved)

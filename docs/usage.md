@@ -142,7 +142,9 @@ The **filter_geometry** argument can be passed in as a gdf or sdf.   Any other t
 
 It is recommended to only have one polygon geometry in the dataframe, and avoid complex geometries with lots of vertices. If your use case requires a complex polygon geometry that the API can't handle, consider making the query using the bbox extent and then doing a local intersect on the data afterwards to drop the features you don't want.   
 
-If there is more than one record in the dataframe, the records will be unioned into one geometry. The more records, the longer this will take which is why it is recommended to only have one record or at least minimise the number.    
+If there is more than one record in the dataframe, the records will be unioned into one geometry. The more records, the longer this will take which is why it is recommended to only have one record or at least minimise the number.
+
+kapipy reprojects filter geometry with pyproj, to the layer's native CRS for a query and to WGS84 for an export, whether or not arcpy is installed. For most CRSs the result matches arcpy's; for a legacy CRS such as NZMG (EPSG:27200), pyproj and arcpy can choose different datum transformations, so the filter can differ by a few metres or more. An sdf geometry with true curves (arcs or Bezier curves) raises a `ValueError`: densify it first.    
 
 The following example will only return features that intersect the **filter_geometry** object.  
 ```python

@@ -5,13 +5,16 @@ GISK module for connecting to and interacting with Koordinates-based GIS portals
 Provides the GISK client class, portal details, and utility constants for API access.
 """
 
-import os
-from urllib.parse import urljoin
 import logging
+from typing import TYPE_CHECKING
 import importlib.util
 import httpx
 from ._deprecation import warn_deprecated
 from .session_manager import SessionManager
+
+if TYPE_CHECKING:
+    from .audit_manager import AuditManager
+    from .content_manager import ContentManager
 
 logger = logging.getLogger(__name__)
 
