@@ -3,19 +3,37 @@
 This guide walks you through the main ways to use the `kapipy` package to query and download data from the LINZ Data Service via Koordinates.
 
 ## Installation Notes  
-Kapipy is designed to use either GeoPandas or the ArcGIS API for Python, returning and reading data as either a GeoDataFrame or a Spatially Enabled DataFrame respectively.  Neither package is defined as a requirement of kapipy, as users may choose to use one over the other and may not want the other automatically installed.  
+Kapipy is designed to use either GeoPandas or the ArcGIS API for Python, returning and reading data as either a GeoDataFrame or a Spatially Enabled DataFrame respectively.  Neither package is a required dependency, as users may choose one over the other and may not want the other installed automatically.  
 
-This means you need to manually install one of either **geopandas** or **arcgis** into your Python environment.
+Install kapipy with the extra for the package you want:
 
-### ArcGIS  
- If you are an ArcGIS user, cloning the default conda environment from ArcGIS Pro or ArcGIS Server should be sufficient, and you just need to install kapipy. If you choose to start with a blank environment and do not intend to install arcpy, you may need to install the following:  
-- pyproj  
-- shapely  
-- pyshp  
+```bash
+pip install kapipy[geopandas]   # installs geopandas>=1.0
+pip install kapipy[arcgis]      # installs arcgis>=2.4 and pandas<3.1
+```
+
+The `arcgis` extra pins `pandas<3.1` because arcgis 2.4.x does not import with pandas 3.1 or later.
+
+### ArcGIS Pro and ArcGIS Server  
+Clone the default conda environment from ArcGIS Pro or ArcGIS Server and install **plain `kapipy`** into the clone:
+
+```bash
+pip install kapipy
+```
+
+Do not install `kapipy[arcgis]` into a Pro clone: pip would try to replace the conda-managed arcgis and pandas. Never install anything into the default `arcgispro-py3` environment.
 
 ### Jupyter Notebooks  
 If you are starting with a clean Python environment and want to use Jupyter Notebooks (e.g. inside Visual Studio Code), then manually install these packages:  
 - ipykernel  
+
+## Changes in 0.4.3 that may affect you  
+
+- **`apply_changes` raises on a missing target.** `kapipy.helpers.apply_changes` raises `ValueError` when the target feature class does not exist, instead of logging an error and returning. A scheduled sync now fails loudly rather than doing nothing. An empty changeset is still a quiet no-op.
+- **Crop layers are per portal.** `gis.content.crop_layers` reads crop layers from the portal you connected to, not always from LINZ. Crop layer and crop feature ids must exist on that portal. `CropLayersManager.BASE_URL` is removed.
+- **`pyshp` is no longer installed.** kapipy never used it. Install `pyshp` directly if your own code needs it.
+
+See the [Changelog](changelog.md) for the full list.
 
 ## Connecting to the various open data portals  
 
@@ -53,7 +71,7 @@ print(itm)
 ```
 
 ## WFS queries  
-Items with WFS endpoints can be queried using the **query** and, if the item supports changesets, **changeset** methods of the item .
+Items with WFS endpoints can be queried using the **query** method.
 
 For spatial items, it is recommended to specify a desired spatial reference via the **out_sr** parameter.  
 
@@ -81,7 +99,7 @@ Data is returned as a WFSResponse object. This has four attributes that can be u
 - **.gdf**: if geopandas is installed, this will return a GeoDataFrame of the data.  
 - **.sdf**: if arcgis is installed, this will return a Spatially Enabled DataFrame of the data.  
 
-The attribute types of the dataframes are set according to the item's field list.  
+The attribute types of the dataframes are automatically set according to the item's field list.  
 
 ```python
 print(data.item.data.fields)
@@ -100,19 +118,25 @@ data.df.head()
 
 ### Changeset    
 
-Also returned as a WFSResponse object with the same logic as the **query** method.  
+Provide a **from_time** argument to the **query** method to obtain changeset data.  
 The datetime parameters should be provided in ISO 8601 format.  
 
 The **from_time** parameter is the time from which the changeset data will be generated.  
 The **to_time** parameter is optional, and is the time up to which the changeset data will be generated. If this parameter is not provided then it defaults to now.  
 
 ```python
-data = itm.changeset(from_time="2024-01-01T00:00:00Z", out_sr=2193)
+data = itm.query(from_time="2024-01-01T00:00:00Z", out_sr=2193)
 print((f"Total records returned {itm.title}: {data.gdf.shape[0]}"))
-```
+```  
+
+If you are using the Audit Manager, then setting the **from_time** attribute to the keyword "AUDIT_MANAGER" will cause it to fetch the most recent datetime for this layer from the audit database and use that. If no record exists in the audit database for this layer then it will just do a normal query and fetch all data.  
+
+```python
+data = itm.query(from_time="AUDIT_MANAGER", out_sr=2193)
+```  
 
 ### Query with a spatial filter  
-The **filter_geometry** argument can be passed in as a gdf or sdf.  
+The **filter_geometry** argument can be passed in as a gdf or sdf.   Any other type raises a `TypeError`.  
 
 It is recommended to only have one polygon geometry in the dataframe, and avoid complex geometries with lots of vertices. If your use case requires a complex polygon geometry that the API can't handle, consider making the query using the bbox extent and then doing a local intersect on the data afterwards to drop the features you don't want.   
 
@@ -120,7 +144,7 @@ If there is more than one record in the dataframe, the records will be unioned i
 
 The following example will only return features that intersect the **filter_geometry** object.  
 ```python
-data = itm.changeset(
+data = itm.query(
     from_time="2024-01-01T00:00:00Z", 
     out_sr=2193,
     filter_geometry=matamata_gdf
@@ -131,13 +155,13 @@ data.sdf.head()
 
 ### Query using a spatial filter extent - bbox  
 
-The **bbox_geometry** argument can be passed in as a gdf or sdf.  
+The **bbox_geometry** argument can be passed in as a gdf or sdf.   Any other type raises a `TypeError`.  
 
 If there is more than one record in the dataframe, the extent of all geometries is calculated. The more records, the longer this will take which is why it is recommended to only have one record or at least minimise the number.     
 
 The following example will only return features that intersect the bounding box extent of the **bbox_geometry** object.  
 ```python
-data = itm.changeset(
+data = itm.query(
     from_time="2024-01-01T00:00:00Z", 
     out_sr=2193,
     bbox_geometry=matamata_gdf
@@ -176,9 +200,11 @@ job.download(folder=r"c:/temp")
 
 ### Generate an export using a spatial filter    
 
-The **filter_geometry** argument can be passed in as a gdf, sdf or geojson.  
+The **filter_geometry** argument can be passed in as a gdf, sdf or geojson.   Any other type raises a `TypeError`.  
 
 It is recommended to only have one polygon geometry in the dataframe, and avoid complex geometries with lots of vertices. If there is more than one record in the dataframe, the records will be unioned into one geometry.  
+
+The geometry must be a Polygon or MultiPolygon. A GeoJSON dictionary must be in WGS84 (EPSG:4326). The export API accepts no more than 1,000 vertices, so a larger geometry raises a `ValueError`. kapipy sends the rings clockwise, as the export API requires, whatever their orientation in your data.  
 
 The following example will only return features that intersect the **filter_geometry** object.  
 

@@ -21,9 +21,11 @@ from kapipy.conversion import (
     geom_gdf_into_cql_filter,
     bbox_sdf_into_cql_filter,
     geom_sdf_into_cql_filter,
-    has_arcgis,
     has_geopandas,
 )
+from kapipy.gis import arcgis_available
+
+has_arcgis = arcgis_available()
 from kapipy.data_classes import (
     FieldDef
 )

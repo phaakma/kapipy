@@ -118,7 +118,7 @@ class ContentManager:
 
         else:
             raise UnknownItemTypeError(
-                f"Unsupported item kind: {item_details.get('kind')}"
+                f"Unsupported item kind: {itm_properties_json.get('kind')}"
             )
 
         item.attach_resources(session=self._session, audit=self._audit, content=self)

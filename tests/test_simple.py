@@ -1,19 +1,14 @@
-import os
-import pytest
-
 import logging
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except Exception as e:
-    print(e)
+import pytest
 
 
 from kapipy.wfs_utils import download_wfs_data
 from kapipy.export import validate_export_params
 
 logger = logging.getLogger(__name__)
+
+pytestmark = pytest.mark.live
 
 rail_station_layer_id = "50318"  # rail station 175 points
 fences_layer_id = "50268"  # NZ Fence Centrelines
@@ -23,10 +18,8 @@ suburb_locality_table_id = "113761"  # Suburb Locality - Population 3190 records
 
 DEFAULT_API_VERSION = "v1.x"
 
-def test_download_linz_wfs_data_live(id: str = rail_station_layer_id):
-    # Load environment variables from .env file    
-    api_key = os.getenv("LINZ_API_KEY")
-    assert api_key, "LINZ_API_KEY must be set in your .env file"
+def test_download_linz_wfs_data_live(linz_api_key, id: str = rail_station_layer_id):
+    api_key = linz_api_key
 
     url = "https://data.linz.govt.nz/services/wfs"
     srsName = "EPSG:2193"
@@ -46,9 +39,8 @@ def test_download_linz_wfs_data_live(id: str = rail_station_layer_id):
             logger.debug(f"{key}: {value}")
     assert len(features) > 0, "Should return at least one feature"
 
-def test_validate_layer_export_params(layer_id:str = rail_station_layer_id, api_version=DEFAULT_API_VERSION):
-    api_key = os.getenv("LINZ_API_KEY")
-    assert api_key, "LINZ_API_KEY must be set in your .env file"
+def test_validate_layer_export_params(linz_api_key, layer_id:str = rail_station_layer_id, api_version=DEFAULT_API_VERSION):
+    api_key = linz_api_key
     api_url = f"https://data.linz.govt.nz/services/api/{DEFAULT_API_VERSION}/"
     crs = "EPSG:2193"
     export_format = "applicaton/x-ogc-filegdb"
@@ -59,4 +51,4 @@ def test_validate_layer_export_params(layer_id:str = rail_station_layer_id, api_
         api_url=api_url, api_key=api_key, id=layer_id, data_type=data_type, kind=kind, export_format=export_format, crs=crs
     ) 
     assert isinstance(result, bool), "Result should be a boolean"
-    assert result == True, "Download should be valid"
+    assert result is True, "Download should be valid"

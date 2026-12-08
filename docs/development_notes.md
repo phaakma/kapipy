@@ -20,7 +20,6 @@ Recommend using the existing conda manager that comes installed with ArcGIS Pro 
 If using arcgis module but not arcpy installed, need to install:
 - pyproj
 - shapely  
-- pyshp
   
 Optionally pip install dotenv if wanting to use that.  
 If creating a blank conda environment (rather than cloning the default), and
@@ -92,6 +91,14 @@ uv run -m pytest tests/test_simple.py::test_validate_layer_export_params --log-c
 
 There is currently very limited test coverage. Any live tests require a "LINZ_API_KEY" entry to exist in a .env file in the root project folder.  
 
+### arcpy gate
+CI cannot install arcpy, so the suite (excluding live tests, including `arcpy`-marked tests) is run locally in the ArcGIS Pro clone env before each release, and in any PR that touches an arcpy path. From the repo root, in PowerShell:  
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\arcpy-gate.ps1
+```  
+
+The script tests this checkout's `src` folder (even if the env has kapipy installed from elsewhere), installs nothing, and ends with a summary block to paste into the PR. It defaults to `%LOCALAPPDATA%\ESRI\conda\envs\arcgispro-py3-clone`; pass `-EnvPath` for another clone. Any further arguments go to pytest (for example `-x`). The clone needs `pytest`, `respx` and `python-dotenv`; install them into the clone, never into `arcgispro-py3` itself.  
+
 To manually test the current build in a conda ArcGIS environment, need to manually install the current build into that environment.  
 - Open the ArcGIS python command prompt.  
 - Activate the desired environment.  
@@ -105,33 +112,14 @@ pip install -e .
 
 ## Build: Guidelines and Processes  
 
-- Do all development work on the develop branch.  
-- Push all commits to Github on develop.  
-- When ready to create a release:
-- - Increment the version in pyproject.toml and __version__.py  
-- - Create a pull request in Github across to the main branch.
-- - Create a release in main.  
-- This will trigger Github action which will build and publish to PyPi.  
-
-Pushing commits to develop branch in Github should trigger Github action to run pytest tests.  
-
-Uv commands to manually build and publish.  
-```bash
-uv build --no-sources
-
-# testpypi
-uv publish --index testpypi
-
-# or PyPi
-uv publish --index pypi
-```  
+- Do all development work on branches off `develop`, and merge them into `develop` by pull request.  
+- Pushes and pull requests to `develop` and `main` run the test workflow.  
+- Releases are published by hand as GitHub Releases, which runs the release workflow (build, test the wheel, publish to PyPI, deploy the docs). Do not publish from a local machine. The full procedure is in `RELEASING.md` at the repository root.  
 
 ## Documentation  
-Documentation uses MkDocs to generate and publish documentation website using Github Pages.  
+Documentation uses MkDocs and is published to GitHub Pages by the release workflow, from the release tag only.  
 
-Locally, run ```uv mkdocs build```  then ```uv mkdocs gh-deploy --clean```  
-
-This could probably be set up as a Github action. If the gh-deploy was run from a Github workflow, need to figure out a way to use secrets.GITHUB_TOKEN. Or does it need authentication at all? Maybe it just works from there?    
+Locally, preview with `uv run mkdocs serve`, and check with `uv run mkdocs build --strict`. Do not run `mkdocs gh-deploy` by hand.  
 
 ## Enhancements  
 

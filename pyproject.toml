@@ -1,29 +1,45 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "kapipy"
-version = "0.4.2"
+version = "0.4.3"
 description = "A python client for accessing and querying geospatial open data portals."
 keywords = [ "koordinates", "LINZ", "geospatial", "open data", "API", "GIS", "Stats NZ", "LRIS",]
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = [ "pandas>=2.0.2", "tenacity>=9.0.0", "httpx>=0.25.0", "shapely>=2.0.5", "dacite>=1.9.2", "pyproj>=3.7.0", "pyshp>=2.3.0"]
+dependencies = [
+    "pandas>=2.0.2",
+    "python-dateutil>=2.8.2",
+    "tenacity>=9.0.0",
+    "httpx>=0.25.0",
+    "shapely>=2.0.5",
+    "dacite>=1.9.2",
+    "pyproj>=3.7.0",
+]
 license = { text = "MIT" }
 [[project.authors]]
 name = "Paul Haakma"
 email = "phaakma@gmail.com"
 
+[project.optional-dependencies]
+geopandas = ["geopandas>=1.0"]
+# pandas 3.1 removed a function that arcgis 2.4.x imports, so
+# arcgis.features.GeoAccessor fails to import (review finding 44).
+# Review this pin at each arcgis release. ArcGIS Pro users should install
+# plain kapipy into a cloned Pro environment, not this extra.
+arcgis = ["arcgis>=2.4", "pandas<3.1"]
+
 [dependency-groups]
-dev = [ "ipykernel>=6.29.5", "pytest>=8.3.5", "python-dotenv>=1.1.0", "toml>=0.10.2", "mkdocs", "mkdocs-material", "mkdocstrings[python]", "ruff>=0.11.13",]
-
-[tool.uv]
-[[tool.uv.index]]
-name = "testpypi"
-url = "https://test.pypi.org/simple/"
-publish-url = "https://test.pypi.org/legacy/"
-explicit = true
-
-[[tool.uv.index]]
-name = "pypi"
-url = "https://pypi.org/simple/"
-publish-url = "https://upload.pypi.org/legacy/"
-explicit = true
+dev = [
+ "ipykernel>=6.29.5",
+ "pytest>=8.3.5",
+ "python-dotenv>=1.1.0",
+ "mkdocs",
+ "mkdocs-material",
+ "mkdocstrings[python]",
+ "ruff>=0.11.13",
+ "respx>=0.23.1",
+]
 

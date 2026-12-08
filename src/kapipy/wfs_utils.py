@@ -147,6 +147,8 @@ def _download_to_disk(
             features = page_data.get("features", [])
             if not features:
                 break
+            if result_record_count is not None:
+                features = features[: result_record_count - total_features]
 
             for feature in features:
                 if first_feature_written:
@@ -210,6 +212,8 @@ def _download_to_memory(
         if not features:
             break
 
+        if result_record_count is not None:
+            features = features[: result_record_count - len(all_features)]
         all_features.extend(features)
         if len(features) < page_count:
             break

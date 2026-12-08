@@ -1,13 +1,35 @@
-from .gis import has_arcgis, has_arcpy
+from datetime import datetime
+from .gis import has_arcpy, require_arcgis
 import os
 import logging
 
 logger = logging.getLogger(__name__)
 
-def apply_changes(changes_sdf, target_fc, id_field):
+def _sql_literal(value):
+    """Return value as an SQL literal: numbers as they are, anything else quoted."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    if hasattr(value, "item"):  # numpy scalar
+        return _sql_literal(value.item())
+    return "'" + str(value).replace("'", "''") + "'"
 
-    if not has_arcgis:
-        raise ImportError("The arcgis package is required.")
+
+def _in_clause(arcpy, target_fc, id_field, values):
+    """Build `<id_field> IN (...)` for target_fc, with the field name delimited."""
+    field = arcpy.AddFieldDelimiters(target_fc, id_field)
+    return f"{field} IN ({','.join(_sql_literal(v) for v in values)})"
+
+
+def apply_changes(changes_sdf, target_fc, id_field):
+    """Apply a changeset (INSERT, UPDATE and DELETE rows) to a feature class.
+
+    Rows are matched on id_field. An empty changeset does nothing.
+
+    Raises:
+        ValueError: target_fc does not exist.
+    """
+
+    require_arcgis(ImportError, "The arcgis package is required.")
     if not has_arcpy:
         raise ImportError("The arcpy package is required.")
 
@@ -18,8 +40,7 @@ def apply_changes(changes_sdf, target_fc, id_field):
         return
 
     if not arcpy.Exists(target_fc):
-        logger.error(f"Target feature class does not exist. {target_fc}")
-        return
+        raise ValueError(f"Target feature class does not exist: {target_fc}")
 
     target_desc = arcpy.da.Describe(target_fc)
 
@@ -106,8 +127,7 @@ def apply_changes(changes_sdf, target_fc, id_field):
 
     if not deletes.empty:
         logger.info(f"Processing {len(deletes)} deletes")
-        delete_ids_string = ",".join(str(i) for i in deletes[id_field])
-        where_clause = f"id in ({delete_ids_string})"        
+        where_clause = _in_clause(arcpy, target_fc, id_field, deletes[id_field])
         target_layer = arcpy.management.MakeFeatureLayer(
             target_fc, "target_layer", where_clause=where_clause
         )

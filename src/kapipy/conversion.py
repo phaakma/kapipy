@@ -1,19 +1,17 @@
 import pandas as pd
 import json
-import re
+from functools import lru_cache
 from dateutil.parser import parse as date_parse
 from dataclasses import asdict
 from shapely.geometry import shape, box, mapping
 from shapely.ops import unary_union
 from typing import Any, TYPE_CHECKING, Union
 import logging
-from .gis import has_geopandas, has_arcgis, has_arcpy
+from .gis import has_geopandas, has_arcpy, arcgis_available, require_arcgis
 
 if TYPE_CHECKING:
-    if has_geopandas:
-        import geopandas as gpd
-    if has_arcgis:
-        import arcgis
+    import geopandas as gpd
+    import arcgis
 
 logger = logging.getLogger(__name__)
 
@@ -92,8 +90,7 @@ def geojson_to_featureset(
         arcgis.features.FeatureSet: An ArcGIS-compatible FeatureSet.
     """
 
-    if not has_arcgis:
-        raise ImportError("arcgis is not installed.")
+    require_arcgis()
 
     from arcgis.features import FeatureSet, Feature
     from arcgis.geometry import Geometry, SpatialReference
@@ -107,23 +104,25 @@ def geojson_to_featureset(
     else:
         raise ValueError("geojson must be a FeatureCollection or list of features.")
 
-    # validate that any date fields can be parsed
-    # If any value is not parseable, set the field type to string
-    for field in fields:        
-        if field.type.lower() == "date":
+    # Validate that any date fields can be parsed. If any value is not
+    # parseable, treat the field as a string. The override is local: the
+    # caller's FieldDefs (the item's own metadata) are never changed.
+    field_types = {}
+    for field in fields:
+        field_type = field.type
+        if field_type.lower() == "date":
             for feature in features:
                 val = feature.get("properties", {}).get(field.name)
                 if not is_valid_date(val):
-                    # Set this field to string
                     logger.debug(
                         f"Data for date field '{field.name}' was unable to be parsed. Overriding field type to string."
                     )
-                    field.type = "string"
-
+                    field_type = "string"
                     break  # No need to check further for this field
+        field_types[field.name] = field_type
 
     arcgis_fields = [
-        {**asdict(f), "type": map_field_type(f.type)}
+        {**asdict(f), "type": map_field_type(field_types[f.name])}
         for f in fields
         if f.type.lower() != "geometry"  # exclude geometry from field list
     ]
@@ -259,12 +258,12 @@ def geojson_to_sdf(
         arcgis.features.GeoAccessor: A Spatially Enabled DataFrame with the specified CRS and column types.
 
     Raises:
-        ImportError: If arcgis is not installed.
+        ImportError: If arcgis is not installed, or is installed but cannot be
+            imported (for example, pandas is too new for arcgis).
         ValueError: If the geojson input is invalid.
     """
 
-    if not has_arcgis:
-        raise ImportError("arcgis is not installed.")
+    require_arcgis()
 
     import pandas as pd
     from arcgis.features import GeoAccessor, GeoSeriesAccessor
@@ -415,10 +414,13 @@ def project_arcgis_geometry(geom, source_wkid, target_wkid: int):
 
     shapely_geom = geom.as_shapely
     new_geom = transform(transformer.transform, shapely_geom)
-    return Geometry.from_shapely(
+    projected = Geometry.from_shapely(
         shapely_geometry=new_geom,
         spatial_reference={"wkid": target_wkid}
         )
+    # from_shapely stores coordinates as tuples, which arcgis 2.4 then rejects
+    # when reading .JSON; a JSON round trip turns them into lists.
+    return Geometry(json.loads(json.dumps(dict(projected))))
 
 
 def project_sdf(sdf, target_wkid=4326):
@@ -439,10 +441,6 @@ def project_sdf(sdf, target_wkid=4326):
         A new SDF with geometries reprojected to the target CRS.
     """
 
-    if has_arcpy:            
-        sdf.spatial.project({"wkid": target_wkid})
-        return sdf
-
     try:
         from arcgis.geometry import SpatialReference, Geometry
     except ImportError:
@@ -454,7 +452,15 @@ def project_sdf(sdf, target_wkid=4326):
     if source_wkid == target_wkid:
         return sdf
 
+    # Never change the caller's frame: both branches work on a copy.
+    geometry_column = sdf.spatial.name
     sdf = sdf.copy()
+    sdf.spatial.set_geometry(geometry_column)
+
+    if has_arcpy:
+        sdf.spatial.project({"wkid": target_wkid})
+        return sdf
+
     sdf["SHAPE"] = sdf["SHAPE"].apply(project_arcgis_geometry, source_wkid=source_wkid, target_wkid=target_wkid)
 
     # Update spatial reference metadata
@@ -484,13 +490,13 @@ def gdf_to_single_polygon_geojson(
     gdf: "gpd.GeoDataFrame",
 ) -> dict[str, Any] | None:
     """
-    Converts a GeoDataFrame containing only polygons to a single polygon GeoJSON geometry.
+    Converts a GeoDataFrame of polygons to a single GeoJSON geometry in WGS84.
 
     Parameters:
-        gdf (gpd.GeoDataFrame): The GeoDataFrame containing only Polygon geometries.
+        gdf (gpd.GeoDataFrame): The GeoDataFrame containing only Polygon or MultiPolygon geometries.
 
     Returns:
-        dict or None: The GeoJSON geometry dictionary, or None if conversion fails.
+        dict or None: The GeoJSON Polygon or MultiPolygon geometry dictionary.
 
     Raises:
         ValueError: If the GeoDataFrame is empty or contains non-polygon geometries.
@@ -500,12 +506,12 @@ def gdf_to_single_polygon_geojson(
     if gdf.empty:
         raise ValueError("gdf must contain at least one geometry.")
 
-    if not all(gdf.geometry.type == "Polygon"):
-        raise ValueError("GeoDataFrame must contain only Polygon geometries.")    
+    if not all(gdf.geometry.type.isin(["Polygon", "MultiPolygon"])):
+        raise ValueError("GeoDataFrame must contain only Polygon or MultiPolygon geometries.")
 
-    # convert crs to EPSG:4326 if not already
+    # assume EPSG:4326 if no CRS is set (on a copy, not the caller's gdf)
     if gdf.crs is None:
-        gdf.set_crs(epsg=4326, inplace=True)
+        gdf = gdf.set_crs(epsg=4326)
 
     # Union all geometries into a single geometry
     single_geometry = gdf.union_all()
@@ -540,7 +546,7 @@ def gdf_to_single_extent_geojson(
 
     # Ensure CRS is EPSG:4326
     if gdf.crs is None:
-        gdf.set_crs(epsg=4326, inplace=True)
+        gdf = gdf.set_crs(epsg=4326)
     elif gdf.crs.to_epsg() != 4326:
         gdf = gdf.to_crs(epsg=4326)
 
@@ -578,12 +584,20 @@ def get_data_type(obj: Any) -> str:
         obj: The object to check.
 
     Returns:
-        str: "str" if string, "gdf" if GeoDataFrame, "sdf" if ArcGIS SEDF, or "unknown" if none match.
+        str: "str" if string, "geojson" if a GeoJSON geometry dictionary, "gdf" if
+        GeoDataFrame, "sdf" if ArcGIS SEDF (a DataFrame with a geometry column),
+        "ARCGIS_POLYGON" if an ArcGIS Polygon, or "unknown" if none match.
     """
 
     # Check for string
     if isinstance(obj, str):
         return "str"
+
+    # Check for a GeoJSON geometry dictionary
+    if isinstance(obj, dict) and isinstance(obj.get("type"), str) and (
+        "coordinates" in obj or "geometries" in obj
+    ):
+        return "geojson"
 
     # Check for GeoDataFrame
     if has_geopandas:
@@ -596,22 +610,44 @@ def get_data_type(obj: Any) -> str:
             pass
 
     # Check for ArcGIS SEDF (Spatially Enabled DataFrame)
-    if has_arcgis:
+    if arcgis_available():
         try:
             import pandas as pd
             from arcgis.features import GeoAccessor
             from arcgis.geometry import Polygon
 
-            # SEDF is a pandas.DataFrame with a _spatial accessor
-            # pandas.core.frame.DataFrame
-            if isinstance(obj, pd.DataFrame) and hasattr(obj, "spatial"):
-                return "sdf"
+            # With arcgis installed every DataFrame has a .spatial accessor,
+            # so an SEDF is one whose accessor finds a geometry column.
+            if isinstance(obj, pd.DataFrame):
+                try:
+                    if obj.spatial.name is not None:
+                        return "sdf"
+                except Exception:
+                    pass
             if isinstance(obj, Polygon):
                 return "ARCGIS_POLYGON"
         except ImportError:
             pass
 
     return "unknown"
+
+
+def unsupported_geometry_error(name: str, obj: Any, supported: str) -> TypeError:
+    """
+    Build the TypeError raised when a spatial filter argument is not recognised.
+
+    Parameters:
+        name (str): The argument name, such as "filter_geometry".
+        obj: The value that was passed.
+        supported (str): A description of the supported types.
+
+    Returns:
+        TypeError: The error to raise.
+    """
+
+    return TypeError(
+        f"Unsupported {name} type: {type(obj).__name__}. Expected {supported}."
+    )
 
 
 def get_default_output_format() -> str:
@@ -622,7 +658,7 @@ def get_default_output_format() -> str:
         str: "sdf" if arcgis is installed, "gdf" if geopandas is installed, otherwise "json".
     """
 
-    if has_arcgis:
+    if arcgis_available():
         return "sdf"
     if has_geopandas:
         return "gdf"
@@ -644,8 +680,8 @@ def sdf_to_single_geometry(sdf: "pd.DataFrame") -> Any:
     from arcgis.features import GeoAccessor
 
     geoms = sdf[sdf.spatial.name]
-    union_geom = geoms[0]
-    for geom in geoms[1:]:
+    union_geom = geoms.iloc[0]
+    for geom in geoms.iloc[1:]:
         union_geom = union_geom.union(geom)
     return union_geom
 
@@ -694,13 +730,200 @@ def esri_json_to_geojson(esri_json: dict, geom_type: str) -> dict:
             ),
         }
     elif geom_type == "polygon":
-        # Esri JSON uses "rings" for polygons
-        return {
-            "type": "Polygon",
-            "coordinates": esri_json["rings"],
-        }
+        return _esri_rings_to_geojson(esri_json["rings"])
     else:
         raise ValueError(f"Unsupported geometry type: {geom_type}")
+
+
+def _esri_rings_to_geojson(rings: list) -> dict:
+    """
+    Converts Esri JSON polygon rings to a GeoJSON Polygon or MultiPolygon.
+
+    Esri JSON lists every ring of a multipart polygon in one `rings` array:
+    clockwise rings are outer rings and anticlockwise rings are holes. Each
+    hole is assigned to the outer ring that contains it. The result follows
+    RFC 7946: outer rings anticlockwise, holes clockwise.
+    """
+    import shapely
+    from shapely.geometry import LinearRing, MultiPolygon, Polygon
+    from shapely.geometry.polygon import orient
+
+    shells, holes = [], []
+    for ring in rings:
+        (holes if LinearRing(ring).is_ccw else shells).append(ring)
+    if not shells:
+        # Not valid Esri JSON; treat every ring as an outer ring.
+        shells, holes = holes, []
+
+    shell_polygons = [Polygon(shell) for shell in shells]
+    shell_holes = [[] for _ in shells]
+    for hole in holes:
+        point = Polygon(hole).representative_point()
+        for i, shell_polygon in enumerate(shell_polygons):
+            if shell_polygon.contains(point):
+                shell_holes[i].append(hole)
+                break
+        else:
+            raise ValueError("An Esri polygon hole is not inside any outer ring.")
+
+    polygons = [
+        orient(Polygon(shell, shell_holes[i]), sign=1.0)
+        for i, shell in enumerate(shells)
+    ]
+    geom = polygons[0] if len(polygons) == 1 else MultiPolygon(polygons)
+    return json.loads(shapely.to_geojson(geom))
+
+
+EXPORT_EXTENT_MAX_VERTICES = 1000
+
+
+def export_extent_geojson(geojson: dict) -> dict:
+    """
+    Prepares a GeoJSON geometry, in WGS84, for the export API `extent`.
+
+    The Koordinates export API accepts a Polygon or MultiPolygon of no more
+    than 1,000 vertices, and requires clockwise outer rings: it reads an
+    anticlockwise ring as crossing the antimeridian, so the extent covers a
+    different area. This is the opposite of RFC 7946.
+
+    Parameters:
+        geojson (dict): A GeoJSON Polygon or MultiPolygon geometry in WGS84.
+
+    Returns:
+        dict: The geometry with every outer ring clockwise and every hole
+        anticlockwise.
+
+    Raises:
+        ValueError: If the geometry is not a Polygon or MultiPolygon, is empty,
+            or has more than 1,000 vertices.
+    """
+    import shapely
+    from shapely.geometry import MultiPolygon, Polygon, shape
+    from shapely.geometry.polygon import orient
+
+    geom = shape(geojson)
+    if isinstance(geom, Polygon):
+        geom = orient(geom, sign=-1.0)
+    elif isinstance(geom, MultiPolygon):
+        geom = MultiPolygon([orient(p, sign=-1.0) for p in geom.geoms])
+    else:
+        raise ValueError(
+            f"The export extent must be a Polygon or MultiPolygon, not a {geom.geom_type}."
+        )
+    if geom.is_empty:
+        raise ValueError("The export extent is empty.")
+
+    number_of_vertices = count_vertices(geom)
+    logger.debug(f"Vertex count of export extent: {number_of_vertices}")
+    if number_of_vertices > EXPORT_EXTENT_MAX_VERTICES:
+        raise ValueError(
+            f"The export extent has {number_of_vertices} vertices; the export API "
+            f"accepts no more than {EXPORT_EXTENT_MAX_VERTICES:,}. Simplify the "
+            "geometry or use bbox_geometry."
+        )
+
+    return json.loads(shapely.to_geojson(geom))
+
+
+@lru_cache(maxsize=None)
+def crs_is_north_first(srid: int) -> bool:
+    """
+    Reports whether a CRS lists north (or latitude) as its first axis.
+
+    The answer comes from the EPSG definition of the CRS, through pyproj.
+    For example, EPSG:4326 and EPSG:2193 are north first; EPSG:3857 and the
+    UTM zones are east first.
+
+    Parameters:
+        srid (int): The EPSG code of the CRS.
+
+    Returns:
+        bool: True if the first axis points north or south.
+    """
+    from pyproj import CRS
+
+    first_axis = CRS.from_epsg(srid).axis_info[0]
+    return first_axis.direction.lower() in ("north", "south")
+
+
+def swap_xy(geom):
+    """
+    Returns a copy of a shapely geometry with each x and y swapped.
+
+    Parameters:
+        geom (shapely.geometry.base.BaseGeometry): The geometry.
+
+    Returns:
+        shapely.geometry.base.BaseGeometry: The geometry with swapped axes.
+    """
+    import shapely
+
+    return shapely.transform(geom, lambda coords: coords[:, ::-1])
+
+
+def _cql_bbox(bounds: tuple, geometry_field: str, srid: int) -> str:
+    """
+    Formats (min x, min y, max x, max y) bounds as a CQL bbox in the axis
+    order of the layer's native CRS.
+    """
+    min_x, min_y, max_x, max_y = (float(v) for v in bounds)
+    if crs_is_north_first(srid):
+        return f"bbox({geometry_field},{min_y},{min_x},{max_y},{max_x})"
+    return f"bbox({geometry_field},{min_x},{min_y},{max_x},{max_y})"
+
+
+def _cql_spatial_filter(
+    geom, geometry_field: str, srid: int, spatial_rel: str
+) -> str:
+    """
+    Formats a shapely geometry, already in the layer's native CRS, as a CQL
+    spatial predicate with WKT in the axis order of that CRS.
+    """
+    if geom.is_empty:
+        raise ValueError("Resulting geometry is empty after union.")
+
+    if crs_is_north_first(srid):
+        geom = swap_xy(geom)
+    return f"{spatial_rel}({geometry_field},{geom.wkt})"
+
+
+def _normalise_spatial_rel(spatial_rel: str | None) -> str:
+    if spatial_rel is None:
+        spatial_rel = "INTERSECTS"
+    spatial_rel = spatial_rel.upper()
+    if spatial_rel not in VALID_SPATIAL_RELATIONSHIPS:
+        raise ValueError(f"Invalid spatial_rel parameter supplied: {spatial_rel}")
+    return spatial_rel
+
+
+def _combine_cql(spatial_filter: str, cql_filter: str | None) -> str:
+    if cql_filter is None or cql_filter == "":
+        return spatial_filter
+    return f"{spatial_filter} AND {cql_filter}"
+
+
+def _gdf_to_native_crs(gdf: "gpd.GeoDataFrame", srid: int) -> "gpd.GeoDataFrame":
+    if gdf.crs is None:
+        gdf = gdf.set_crs(epsg=srid)
+    elif gdf.crs.to_epsg() != srid:
+        gdf = gdf.to_crs(epsg=srid)
+    return gdf
+
+
+def _sdf_to_native_shapely(sdf: "pd.DataFrame", srid: int):
+    """
+    Projects an SDF to the layer's native CRS and returns the union of its
+    geometries as one shapely geometry.
+    """
+    import shapely
+
+    source_wkid = getattr(sdf.spatial.sr, "latestWkid", None) or getattr(
+        sdf.spatial.sr, "wkid", None
+    )
+    if source_wkid != srid:
+        sdf = project_sdf(sdf, target_wkid=srid)
+    geoms = [g.as_shapely for g in sdf[sdf.spatial.name] if g is not None]
+    return shapely.union_all(geoms)
 
 
 def bbox_gdf_into_cql_filter(
@@ -709,10 +932,13 @@ def bbox_gdf_into_cql_filter(
     """
     Constructs a CQL filter string with a bounding box from a GeoDataFrame.
 
+    The bounding box is computed in the layer's native CRS (`srid`) and written
+    in that CRS's EPSG axis order.
+
     Parameters:
         gdf (gpd.GeoDataFrame): The GeoDataFrame containing only Polygon or MultiPolygon geometries.
         geometry_field (str): The name of the geometry field in the target database or service.
-        srid (int): The spatial reference identifier (SRID) to use for the bounding box.
+        srid (int): The EPSG code of the layer's native CRS.
         cql_filter (str, optional): An existing CQL filter string to combine with the bbox.
 
     Returns:
@@ -724,17 +950,9 @@ def bbox_gdf_into_cql_filter(
 
     if not all(gdf.geometry.type.isin(["Polygon", "MultiPolygon"])):
         raise ValueError("gdf must contain only Polygon or MultiPolygon geometries.")
-    if gdf.crs is None:
-        gdf.set_crs(epsg=srid, inplace=True)
-    elif gdf.crs.to_epsg() != srid:
-        gdf = gdf.to_crs(epsg=srid)
-    minX, minY, maxX, maxY = gdf.total_bounds
-    bbox = f"bbox({geometry_field},{minY},{minX},{maxY},{maxX})"
-    if cql_filter is None or cql_filter == "":
-        cql_filter = bbox
-    elif cql_filter > "":
-        cql_filter = f"{bbox} AND {cql_filter}"
-    return cql_filter
+    gdf = _gdf_to_native_crs(gdf, srid)
+    bbox = _cql_bbox(gdf.total_bounds, geometry_field, srid)
+    return _combine_cql(bbox, cql_filter)
 
 
 def geom_gdf_into_cql_filter(
@@ -747,10 +965,13 @@ def geom_gdf_into_cql_filter(
     """
     Constructs a CQL filter string with a geometry filter from a GeoDataFrame.
 
+    The geometry is projected to the layer's native CRS (`srid`) and written as
+    WKT in that CRS's EPSG axis order.
+
     Parameters:
         gdf (gpd.GeoDataFrame): The GeoDataFrame containing only Polygon geometries.
         geometry_field (str): The name of the geometry field in the target database or service.
-        srid (int): The spatial reference identifier (SRID) to use for the geometry.
+        srid (int): The EPSG code of the layer's native CRS.
         spatial_rel (str, optional): The spatial relationship (e.g., 'INTERSECTS', 'WITHIN'). Defaults to 'INTERSECTS'.
         cql_filter (str, optional): An existing CQL filter string to combine with the geometry filter.
 
@@ -758,45 +979,16 @@ def geom_gdf_into_cql_filter(
         str: The constructed CQL filter string.
 
     Raises:
-        ValueError: If the spatial relationship is invalid or the GeoDataFrame contains non-polygon geometries.
+        ValueError: If the spatial relationship is invalid or the union is empty.
     """
 
-    if spatial_rel is None:
-        spatial_rel = "INTERSECTS"
-    spatial_rel = spatial_rel.upper()
-    if spatial_rel not in VALID_SPATIAL_RELATIONSHIPS:
-        raise ValueError(f"Invalid spatial_rel parameter supplied: {spatial_rel}")
+    spatial_rel = _normalise_spatial_rel(spatial_rel)
+    gdf = _gdf_to_native_crs(gdf, srid)
+    spatial_filter = _cql_spatial_filter(
+        gdf.union_all(), geometry_field, srid, spatial_rel
+    )
+    return _combine_cql(spatial_filter, cql_filter)
 
-    # convert crs to EPSG:4326 if not already
-    if gdf.crs is None:
-        gdf.set_crs(epsg=srid, inplace=True)
-    elif gdf.crs.to_epsg() != srid:
-        gdf = gdf.to_crs(epsg=srid)
-
-    # Union all geometries into a single geometry
-    single_geometry = gdf.union_all()
-    if single_geometry.is_empty:
-        raise ValueError("Resulting geometry is empty after union.")
-
-    number_of_vertices = count_vertices(single_geometry)
-    logger.debug(f"Vertex count of filter_geometry: {number_of_vertices}")
-    if number_of_vertices > 999:
-        raise ValueError(f"The filter_geometry has too many vertices for the API to process ({number_of_vertices}). Please reduce below 1000 or use bbox_geometry and filter the result locally afterwards.")
-
-    # wkt coordinate x,y pairs need to be reversed
-    # Pattern to match coordinate pairs
-    pattern = r"(-?\d+\.\d+)\s+(-?\d+\.\d+)"
-    # Swap each (x y) to (y x)
-    reversed_wkt = re.sub(pattern, r"\2 \1", single_geometry.wkt)
-
-    spatial_filter = f"{spatial_rel}({geometry_field},{reversed_wkt})"
-
-    if cql_filter is None or cql_filter == "":
-        cql_filter = spatial_filter
-    elif cql_filter > "":
-        cql_filter = f"{spatial_filter} AND {cql_filter}"
-
-    return cql_filter
 
 def bbox_sdf_into_cql_filter(
     sdf: "pd.DataFrame", geometry_field: str, srid: int, cql_filter: str = None
@@ -804,27 +996,23 @@ def bbox_sdf_into_cql_filter(
     """
     Constructs a CQL filter string with a bounding box from a Spatially Enabled DataFrame (SDF).
 
+    The bounding box is computed in the layer's native CRS (`srid`) and written
+    in that CRS's EPSG axis order.
+
     Parameters:
         sdf (pd.DataFrame): The spatially enabled dataframe.
         geometry_field (str): The name of the geometry field in the target database or service.
-        srid (int): The spatial reference identifier (SRID) to use for the bounding box.
+        srid (int): The EPSG code of the layer's native CRS.
         cql_filter (str, optional): An existing CQL filter string to combine with the bbox.
 
     Returns:
         str: The constructed CQL filter string.
     """
 
-    if sdf.spatial.sr.wkid != srid:
-        sdf = project_sdf(sdf, target_wkid=4326)
-    minX, minY, maxX, maxY = sdf.spatial.full_extent
-    bbox = f"bbox({geometry_field},{minY},{minX},{maxY},{maxX})"
-    if cql_filter is None or cql_filter == "":
-        cql_filter = bbox
-    elif cql_filter > "":
-        cql_filter = f"{bbox} AND {cql_filter}"
-
+    geom = _sdf_to_native_shapely(sdf, srid)
+    bbox = _cql_bbox(geom.bounds, geometry_field, srid)
+    cql_filter = _combine_cql(bbox, cql_filter)
     logger.debug(f"Constructed bbox CQL filter from sdf: {cql_filter}")
-
     return cql_filter
 
 
@@ -838,10 +1026,13 @@ def geom_sdf_into_cql_filter(
     """
     Constructs a CQL filter string with a geometry filter from a Spatially Enabled DataFrame (SDF).
 
+    The geometry is projected to the layer's native CRS (`srid`) and written as
+    WKT in that CRS's EPSG axis order.
+
     Parameters:
         sdf (pd.DataFrame): The spatially enabled dataframe.
         geometry_field (str): The name of the geometry field in the target database or service.
-        srid (int): The spatial reference identifier (SRID) to use for the geometry.
+        srid (int): The EPSG code of the layer's native CRS.
         spatial_rel (str, optional): The spatial relationship (e.g., 'INTERSECTS', 'WITHIN'). Defaults to 'INTERSECTS'.
         cql_filter (str, optional): An existing CQL filter string to combine with the geometry filter.
 
@@ -849,39 +1040,13 @@ def geom_sdf_into_cql_filter(
         str: The constructed CQL filter string.
 
     Raises:
-        ValueError: If the spatial relationship is invalid.
+        ValueError: If the spatial relationship is invalid or the union is empty.
     """
 
-    if spatial_rel is None:
-        spatial_rel = "INTERSECTS"
-    spatial_rel = spatial_rel.upper()
-    if spatial_rel not in VALID_SPATIAL_RELATIONSHIPS:
-        raise ValueError(f"Invalid spatial_rel parameter supplied: {spatial_rel}")
-
-    if sdf.spatial.sr.wkid != srid:
-        sdf = project_sdf(sdf, target_wkid=4326)
-
-    geom = sdf_to_single_geometry(sdf)
-
-    number_of_vertices = count_vertices(geom)
-    logger.debug(f"Vertex count of filter_geometry: {number_of_vertices}")
-    if number_of_vertices > 999:
-        raise ValueError(f"The filter_geometry has too many vertices for the API to process ({number_of_vertices}). Please reduce below 1000 or use bbox_geometry and filter the result locally afterwards.")
-
-    # wkt coordinate x,y pairs need to be reversed
-    # Pattern to match coordinate pairs
-    pattern = r"(-?\d+\.\d+)\s+(-?\d+\.\d+)"
-    # Swap each (x y) to (y x)
-    reversed_wkt = re.sub(pattern, r"\2 \1", geom.WKT)
-
-    spatial_filter = f"{spatial_rel}({geometry_field},{reversed_wkt})"
-
-    if cql_filter is None or cql_filter == "":
-        cql_filter = spatial_filter
-    elif cql_filter > "":
-        cql_filter = f"{spatial_filter} AND {cql_filter}"
-
-    return cql_filter
+    spatial_rel = _normalise_spatial_rel(spatial_rel)
+    geom = _sdf_to_native_shapely(sdf, srid)
+    spatial_filter = _cql_spatial_filter(geom, geometry_field, srid, spatial_rel)
+    return _combine_cql(spatial_filter, cql_filter)
 
 
 def count_vertices(geom) -> int:
@@ -891,17 +1056,15 @@ def count_vertices(geom) -> int:
 
     logger.debug(f"Count geom, geom type is: {type(geom)}")
 
-    from .gis import has_geopandas, has_arcgis
+    from shapely import count_coordinates
+    from shapely.geometry.base import BaseGeometry
 
-    if has_arcgis:
-        from arcgis.geometry import Geometry 
+    if isinstance(geom, BaseGeometry):
+        return count_coordinates(geom)
+    if arcgis_available():
+        from arcgis.geometry import Geometry
         if isinstance(geom, Geometry):
-            return geom.point_count 
-    if has_geopandas:
-        from shapely import count_coordinates
-        from shapely.geometry.base import BaseGeometry
-        if isinstance(geom, BaseGeometry):
-            return count_coordinates(geom)
+            return geom.point_count
 
     raise TypeError('Unable to count vertices of unknown geometry')
 

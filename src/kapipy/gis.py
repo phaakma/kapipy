@@ -31,13 +31,94 @@ SERVICES_PATH = "services/"
 API_PATH = "api/"
 WFS_PATH = "wfs/"
 
-has_arcgis = importlib.util.find_spec("arcgis") is not None
 has_geopandas = importlib.util.find_spec("geopandas") is not None
 has_arcpy = importlib.util.find_spec("arcpy") is not None
 
-logger.debug(f'{has_arcgis=}')
 logger.debug(f'{has_geopandas=}')
 logger.debug(f'{has_arcpy=}')
+
+# arcgis can be installed but unusable: pandas 3.1 removed a function that
+# arcgis 2.4.x imports, so `arcgis.features.GeoAccessor` fails to import
+# (review finding 44). Checking that the package exists is not enough, so the
+# check imports GeoAccessor. That import takes seconds, so it runs on first
+# use rather than at `import kapipy`, and the result is cached.
+ARCGIS_BROKEN_MESSAGE = (
+    "The arcgis package is installed but cannot be used: importing "
+    "arcgis.features.GeoAccessor failed ({cause}). This usually means pandas "
+    "is too new for arcgis; arcgis 2.4.x needs pandas<3.1. In a pip "
+    "environment, run `pip install kapipy[arcgis]`, which pins a compatible "
+    "pandas. In an ArcGIS Pro conda environment (or a clone of it), do not "
+    "install the kapipy[arcgis] extra: install plain `kapipy` and keep the "
+    "pandas that ships with ArcGIS Pro."
+)
+
+_arcgis_status: "tuple[str, BaseException | None] | None" = None
+
+
+def _check_arcgis() -> "tuple[str, BaseException | None]":
+    """
+    Report whether the arcgis package can be used, caching the result.
+
+    Returns:
+        tuple: ``("available", None)``, ``("not installed", None)`` or
+        ``("broken", cause)``, where ``cause`` is the exception raised while
+        importing ``arcgis.features.GeoAccessor``.
+    """
+
+    global _arcgis_status
+    if _arcgis_status is None:
+        if importlib.util.find_spec("arcgis") is None:
+            _arcgis_status = ("not installed", None)
+        else:
+            try:
+                from arcgis.features import GeoAccessor  # noqa: F401
+            except Exception as e:
+                _arcgis_status = ("broken", e)
+            else:
+                _arcgis_status = ("available", None)
+        logger.debug(f"arcgis status: {_arcgis_status[0]}")
+    return _arcgis_status
+
+
+def arcgis_available() -> bool:
+    """Return True if arcgis is installed and its GeoAccessor imports."""
+
+    return _check_arcgis()[0] == "available"
+
+
+def require_arcgis(
+    not_installed_error: type = ImportError,
+    not_installed_message: str = "arcgis is not installed.",
+) -> None:
+    """
+    Raise an error unless arcgis is installed and usable.
+
+    Parameters:
+        not_installed_error: The exception class to raise when arcgis is not
+            installed. Call sites keep the class they raised before.
+        not_installed_message: The message for that exception.
+
+    Raises:
+        not_installed_error: If arcgis is not installed.
+        ImportError: If arcgis is installed but GeoAccessor fails to import.
+            The message explains the pandas<3.1 requirement and how to fix it.
+    """
+
+    status, cause = _check_arcgis()
+    if status == "not installed":
+        raise not_installed_error(not_installed_message)
+    if status == "broken":
+        raise ImportError(
+            ARCGIS_BROKEN_MESSAGE.format(cause=f"{type(cause).__name__}: {cause}")
+        ) from cause
+
+
+def __getattr__(name: str):
+    # `has_arcgis` is computed on first access so that `import kapipy` does
+    # not import arcgis. It is True only when GeoAccessor imports.
+    if name == "has_arcgis":
+        return arcgis_available()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class GISK:

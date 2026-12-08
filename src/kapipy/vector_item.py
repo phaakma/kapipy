@@ -12,10 +12,13 @@ from .conversion import (
     bbox_gdf_into_cql_filter,
     geom_gdf_into_cql_filter,
     get_data_type,
+    unsupported_geometry_error,
 )
 from .wfs_utils import download_wfs_data
 
 logger = logging.getLogger(__name__)
+
+QUERY_GEOMETRY_TYPES = "a GeoDataFrame or a spatially enabled DataFrame"
 
 
 @dataclass
@@ -50,14 +53,20 @@ class VectorItem(BaseItem):
             out_sr (int, optional): The spatial reference system code to use for the query.
             out_fields (str, list of strings, optional): Attribute fields to include in the response.
             result_record_count (int, optional): Restricts the maximum number of results to return.
-            bbox (str or gpd.GeoDataFrame or pd.DataFrame, optional): The bounding box to apply to the query.
-                If a GeoDataFrame or SEDF is provided, it will be converted to a bounding box string in WGS84.
-            bbox_geometry (gdf or sdf): A dataframe that is converted to a bounding box and used to spatially filter the response.  
-            filter_geometry (gdf or sdf): A dataframe that is used to spatially filter the response.  
+            bbox (str, optional): A WFS bbox string, passed to the service unchanged.
+            bbox_geometry (gdf or sdf): A dataframe that is converted to a bounding box and used to spatially filter the response.
+                It is projected to the layer's native CRS, and the bounding box is written in that CRS's EPSG axis order.
+                A GeoDataFrame with no CRS is assumed to be in the layer's native CRS.
+            filter_geometry (gdf or sdf): A dataframe that is used to spatially filter the response.
+                It is projected to the layer's native CRS, and its WKT is written in that CRS's EPSG axis order.
+                A GeoDataFrame with no CRS is assumed to be in the layer's native CRS.
             **kwargs: Additional parameters for the WFS query.
 
         Returns:
             dict: The result of the WFS query in JSON format.
+
+        Raises:
+            TypeError: If bbox_geometry or filter_geometry is not a GeoDataFrame or spatially enabled DataFrame.
         """
 
         logger.info(f"Executing WFS query for item with id: {self.id}")
@@ -90,8 +99,9 @@ class VectorItem(BaseItem):
                     f"No audit manager record found for item with id: {self.id}. Returning all data."
                 )
                 is_changeset_request = False
-            elif to_time is None:
-                to_time = datetime.utcnow().isoformat()
+            else:
+                if to_time is None:
+                    to_time = datetime.utcnow().isoformat()
                 logger.debug(
                     f"Fetching changeset time filter from {from_time} to {to_time} for item with id: {self.id}"
                 )
@@ -132,6 +142,10 @@ class VectorItem(BaseItem):
                     srid=self.data.crs.srid,
                     cql_filter=cql_filter,
                 )
+            else:
+                raise unsupported_geometry_error(
+                    "bbox_geometry", bbox_geometry, QUERY_GEOMETRY_TYPES
+                )
 
         if filter_geometry is not None:
             data_type = get_data_type(filter_geometry)
@@ -150,6 +164,10 @@ class VectorItem(BaseItem):
                     srid=self.data.crs.srid,
                     cql_filter=cql_filter,
                     spatial_rel=spatial_rel,
+                )
+            else:
+                raise unsupported_geometry_error(
+                    "filter_geometry", filter_geometry, QUERY_GEOMETRY_TYPES
                 )
 
         if out_sr is None:

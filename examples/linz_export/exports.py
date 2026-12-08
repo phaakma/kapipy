@@ -47,25 +47,6 @@ def configure_logging(audit_folder):
     logger = logging.getLogger(__name__)
     return logger
 
-def convert_title_to_fc(text):
-    # Replace any non-alphanumeric characters with underscore
-    # This seems to be the Koordinates method for setting the feature class names
-    return re.sub(r'[^0-9A-Za-z]', '_', text)
-
-
-def convert_title_to_fgb(text):
-    # Remove parentheses and commas completely
-    cleaned = re.sub(r"[(),]", "", text)
-    
-    # Convert scale "1:50k" to "150k" by removing colon
-    cleaned = re.sub(r"(\d):(\d+k)", r"\1\2", cleaned)
-    
-    # Replace any remaining non-alphanumeric characters (including spaces) with dash
-    cleaned = re.sub(r"[^0-9a-zA-Z]+", "-", cleaned)
-    
-    # Remove leading/trailing dashes and lowercase
-    return f"{cleaned.strip('-').lower()}.gdb"
-
 
 def buildErrorMessage(e):
     errorMessage = ""
@@ -176,8 +157,8 @@ def process_exports(layers: dict, gisk, folder: str, crop_sdf):
 
         itm = gisk.content.get(layer.get("id"))
         logger.info(f"Processing layer: {itm.id=}, {itm.title=}")
-        layer["source_fc"] = convert_title_to_fc(itm.title)
-        layer["temp_fgb"] = convert_title_to_fgb(itm.title)
+        layer["source_fc"] = itm.feature_class_name
+        layer["temp_fgb"] = itm.fgb_name
         out_sr = layer.get("out_sr", 2193)
         logger.info(f"Temp gdb: {layer.get('temp_fgb')}")
         logger.info(f"Feature class: {layer.get('source_fc')}")
@@ -236,11 +217,13 @@ def main(args):
     statsnz.audit.enable_auditing(folder=audit_folder)
     statsnz.content.download_folder = audit_folder
 
-    regional_councils = statsnz.content.get("120946")
-    waikato_region = regional_councils.query(cql_filter="REGC2025_V1_00_NAME='Waikato Region'")
-    logger.info(f'Waikato Region: {len(waikato_region.sdf)}')
+    # The crop region is set in the config file: a Stats NZ layer and a CQL filter
+    crop_region_config = config["crop_region"]
+    crop_layer = statsnz.content.get(str(crop_region_config["layer_id"]))
+    crop_region = crop_layer.query(cql_filter=crop_region_config["cql_filter"])
+    logger.info(f'Crop region features: {len(crop_region.sdf)}')
 
-    process_exports(layers=statsnz_layers, gisk=statsnz, folder=audit_folder, crop_sdf=waikato_region.sdf)    
+    process_exports(layers=statsnz_layers, gisk=statsnz, folder=audit_folder, crop_sdf=crop_region.sdf)
 
     # Connect to LINZ
     # assumes api key previously stored using keyring
@@ -248,7 +231,7 @@ def main(args):
     linz = GISK(name="linz", api_key=linz_api_key)
     linz.audit.enable_auditing(folder=audit_folder)
     linz.content.download_folder = audit_folder
-    process_exports(layers=linz_layers, gisk=linz, folder=audit_folder, crop_sdf=waikato_region.sdf)    
+    process_exports(layers=linz_layers, gisk=linz, folder=audit_folder, crop_sdf=crop_region.sdf)
 
     logger.info(f"Finished processing all layers")
 

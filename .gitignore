@@ -1,3 +1,6 @@
+# VS Code settings
+.vscode/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -195,3 +198,5 @@ cython_debug/
 
 #PDF documentation output
 /pdf
+# Wayfinder planning map (local only)
+.wayfinder/
